@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay | Military Transition Desk</title>
+<style>
+  :root { --ink:#122d33; --dark:#102f36; --quiet:#516871; --paper:#f4f5f0; --line:#dbe2df; --teal:#066e62; --mint:#aff1ce; --orange:#ffb486; --white:#fff; --mono:"Cascadia Mono","SFMono-Regular",Consolas,monospace }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--paper); font:15px/1.5 "Segoe UI",system-ui,sans-serif; color:var(--ink); -webkit-font-smoothing:antialiased }
+  button,input,textarea { font:inherit; color:inherit }
+  button,a { touch-action:manipulation }
+  button { cursor:pointer; background:none; border:0; font-weight:600; padding:0 }
+  button:disabled { cursor:default; opacity:.55 }
+  button:not(:disabled):active { transform:translateY(1px) }
+  button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible { outline:3px solid #1a9d97; outline-offset:3px }
+  a { color:var(--teal); font-weight:600; text-underline-offset:3px }
+  h1,h2,h3,p { margin:0 }
+  svg { display:block; flex-shrink:0 }
+  button svg { width:17px; height:17px }
+  button { display:inline-flex; gap:8px; align-items:center; justify-content:center }
+  [hidden] { display:none!important }
+  .wrap { width:min(1152px,93%); margin:auto }
+  .flex { display:flex; align-items:center; gap:12px }
+  .split { justify-content:space-between }
+  header { border-bottom:1px solid #d8e0d9 }
+  nav { height:73px }
+  .brand { font-weight:730; font-size:24px; letter-spacing:-1.25px; gap:9px }
+  .mark { width:35px; height:35px; background:#0b514e; border-radius:12px; color:var(--mint); display:grid; place-items:center }
+  .mark svg { width:22px }
+  .navtag { margin-left:6px; padding-left:16px; border-left:1px solid #bdcbc6; font-size:14px; font-weight:450; color:var(--quiet); letter-spacing:0 }
+  .mini,.micro { font:600 11px/1.3 var(--mono); text-transform:uppercase; letter-spacing:1.15px }
+  .quiet { color:var(--quiet) }
+  .mini { color:var(--teal) }
+  .navbutton { font-size:14px; padding:8px 11px; border-radius:8px }
+  .navbutton:hover { background:#e4eae4 }
+  .top { margin:29px 0 23px; align-items:end }
+  .top h1 { font:400 clamp(34px,3.7vw,48px)/1.15 Georgia,serif; letter-spacing:-1.9px; margin-bottom:7px }
+  .top p { font-size:15px; color:var(--quiet) }
+  .mode { color:#31655d; font-size:13px; font-weight:600; gap:7px; white-space:nowrap; padding:7px 0 }
+  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:#258774; flex:none }
+  main { display:grid; grid-template-columns:1.76fr 1fr; gap:20px; align-items:start }
+  .panel { background:white; border:1px solid var(--line); border-radius:20px; box-shadow:0 3px 6px #13393304; overflow:hidden }
+  .stage { position:relative; isolation:isolate; background:linear-gradient(116deg,#0c2b32,#123e43); color:white; padding:20px 24px 22px }
+  .stage .micro { color:#b8d8d0 }
+  .stage .dot { background:#9ff2cc; box-shadow:0 0 0 4px #aafacd15 }
+  .stage .flex { gap:10px }
+  .stage .right { gap:15px }
+  .clock { font:13px var(--mono); color:#d4e9e4; letter-spacing:1.5px }
+  .iconbtn { width:33px; height:33px; border-radius:99px; border:1px solid #799d9966; background:#d6f2ed0c }
+  .iconbtn:hover { background:#ffffff25 }
+  .iconbtn svg { width:17px; height:17px }
+  .stage canvas { width:calc(100% + 48px); margin:0 -24px; display:block; height:120px }
+  .controls { justify-content:center; flex-wrap:wrap }
+  .primary,.secondary { border-radius:30px; padding:12px 19px; font-size:14px; min-height:45px; border:1px solid transparent }
+  .primary { color:#11372e; background:var(--mint) }
+  .primary:hover { background:#ceffe8 }
+  .primary.stop { background:#ffd8be }
+  .secondary { border-color:#759491; color:white }
+  .secondary:hover { background:#ffffff17 }
+  .guideStub { font-size:13px; font-weight:500; margin:13px auto 0; text-align:center; color:#c7e0d9 }
+  .transcript { padding:20px 24px 18px }
+  .bar h2,.pad h2 { font-size:17px; letter-spacing:-.4px; font-weight:650 }
+  .textlink { font-size:13px; color:var(--teal); padding:4px 0 }
+  .textlink:enabled:hover { text-decoration:underline }
+  .textlink svg { width:15px; height:15px }
+  .lines { min-height:103px; max-height:254px; overflow-y:auto; margin:5px -6px 8px 0; padding-right:6px; scrollbar-width:thin }
+  .line { display:grid; grid-template-columns:53px 1fr; gap:10px; padding:12px 0; align-items:baseline }
+  .line+.line { border-top:1px solid #edf1ee }
+  .line .speaker { color:var(--teal); font:600 11px var(--mono); letter-spacing:.7px; text-transform:uppercase }
+  .line.user .speaker { color:#915224 }
+  .line p { font-size:15.5px; line-height:1.51; overflow-wrap:anywhere }
+  .line.user p { color:#50636a }
+  .options { display:flex; gap:7px; flex-wrap:wrap; margin:8px 0 13px }
+  .options:empty { margin:0 }
+  .chip { font-size:13px; border:1px solid #d3e2dd; padding:7px 11px; border-radius:10px; color:#155d55; background:#f4f9f6 }
+  .chip:hover { background:#e0f1e9; border-color:#8fbcaf }
+  form { border:1px solid #becfca; display:flex; align-items:center; padding:6px 7px 6px 12px; border-radius:14px; gap:6px; background:#fdfefd }
+  form:focus-within { outline:2px solid #277b71; outline-offset:1px }
+  form input { flex:1; width:100%; min-width:0; outline:none!important; border:0; padding:8px 0; background:none; font-size:15px }
+  form input::placeholder { color:#6a7b80 }
+  #send { border-radius:10px; min-width:38px; height:38px; color:white; background:var(--teal) }
+  #send:hover { background:#104d49 }
+  #mic { width:34px; height:38px; border-radius:8px; color:var(--teal) }
+  #mic:hover { background:#e1f3ec }
+  #mic.active { background:#ffd4b8; color:#843c23 }
+  .small { font-size:12.5px; line-height:1.4; color:var(--quiet) }
+  #help { margin-top:10px }
+  .pad { padding:20px 22px }
+  .side { display:flex; flex-direction:column; gap:16px }
+  .pad .mini { margin-bottom:8px }
+  .pad>p { margin-top:5px; font-size:14px; color:var(--quiet); line-height:1.45 }
+  .deskModes { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin:15px 0 10px }
+  .deskModes button { justify-content:flex-start; gap:9px; border:1px solid var(--line); border-radius:10px; padding:10px 11px; font-size:13px }
+  .deskModes button:hover { background:#f6f9f8 }
+  .deskModes button[aria-pressed=true] { color:#095a51; background:#e3f3ed; border-color:#30877c; box-shadow:0 0 0 1px #30877c inset }
+  .deskModes button svg { width:16px; height:16px }
+  .condition { font-size:13px; color:#52666c; line-height:1.4; min-height:37px }
+  .outside { border-top:1px solid var(--line); margin:16px -22px -20px; padding:20px 22px; background:#fbfcf9 }
+  .route { font-size:16px; font-weight:650; letter-spacing:-.25px }
+  .trace { display:grid; gap:9px; font-size:13px; color:#435d62; list-style:none; padding:0; margin:13px 0 2px }
+  .trace li { display:flex; gap:10px; align-items:center }
+  .tick { display:inline-grid; place-items:center; width:17px; height:17px; border-radius:20px; color:#156d60; background:#ddf2e8; font-weight:700; font-size:11px }
+  .tick.caution { background:#fce8d5; color:#9a5428 }
+  #result { border-top:1px solid #d9e6dd; padding-top:12px; color:#105f56; font-size:15px; font-weight:650; margin-top:13px }
+  #result.warn { color:#93512b }
+  #tip { margin:6px 0 1px; font-size:14px; line-height:1.45; color:var(--quiet) }
+  #next { padding:12px 0 0; display:inline-block; font-size:13px }
+  #take { border-left:3px solid var(--teal); margin:12px 0 4px; padding-left:12px; font-size:14px }
+  .cards { display:grid; margin:9px 0 0 }
+  .cards button { display:flex; justify-content:space-between; text-align:left; gap:15px; padding:11px 0; border-bottom:1px solid #e6ece8 }
+  .cards button:last-child { border:0; padding-bottom:1px }
+  .cards button:hover strong { color:var(--teal); text-decoration:underline }
+  .cards strong { font-size:14px; font-weight:650; display:block; line-height:1.35 }
+  .cards small { display:block; font-weight:400; font-size:12px; color:#5a7375; margin-top:2px }
+  .cards svg { color:#336f65 }
+  .foot { padding:18px 0 28px }
+  .foot .small { max-width:80% }
+  dialog { border:1px solid var(--line); border-radius:18px; padding:25px; color:var(--ink); width:min(510px,94%); max-height:85vh; box-shadow:0 14px 60px #081d2740 }
+  dialog::backdrop { background:#08252d75; backdrop-filter:blur(3px) }
+  dialog h2 { font-size:22px; font-weight:640; letter-spacing:-.6px }
+  dialog h3 { font-size:15px; margin:17px 0 4px }
+  dialog p,dialog li { font-size:14px; color:#3f575d; line-height:1.55 }
+  dialog p { margin:8px 0 }
+  dialog ol,dialog ul { padding-left:22px }
+  dialog li { margin:8px 0 }
+  .dialog-btn { border-radius:11px; background:var(--teal); color:white; padding:10px 14px; margin:12px 0 0 }
+  dialog .close { font-size:22px; line-height:1; border-radius:99px; background:#ecf2ee; width:32px; height:32px }
+  dialog a { overflow-wrap:anywhere }
+  dialog strong { color:#153e41 }
+  .livealert { font-size:13px; color:#963e21 }
+  @media(min-width:1600px) {
+  .wrap { max-width:1220px }
+  .stage canvas { height:155px }
+  }
+  @media(max-width:980px) {
+  .wrap { width:94% }
+  main { grid-template-columns:1.55fr 1fr; gap:14px }
+  .pad { padding:17px }
+  .outside { margin:16px -17px -17px; padding:17px }
+  .deskModes button { padding:9px 7px; gap:5px }
+  .transcript { padding:16px }
+  .line p { font-size:15px }
+  .stage { padding:16px }
+  .stage canvas { width:calc(100% + 32px); margin:0 -16px }
+  .primary,.secondary { padding:10px 14px }
+  }
+  @media(max-width:760px) {
+  .wrap { width:92% }
+  nav { height:62px }
+  .navtag { display:none }
+  main { display:flex; flex-direction:column; align-items:stretch }
+  .top { margin:20px 0 18px }
+  .top .mode { display:none }
+  .stage canvas { height:88px }
+  .stage { padding:13px 15px 16px }
+  .top h1 { font-size:35px }
+  .top p { font-size:14px }
+  .guideStub { font-size:12px; margin-top:10px }
+  .navbutton { font-size:13px; padding:8px 3px }
+  .navbutton svg { display:none }
+  .brand { font-size:22px }
+  .right { gap:8px!important }
+  .controls { gap:8px!important }
+  .primary,.secondary { font-size:13px; min-height:40px; padding:9px 12px }
+  .lines { max-height:230px }
+  .line { grid-template-columns:43px 1fr; gap:8px }
+  .line p { font-size:14.5px }
+  .foot { align-items:baseline }
+  .deskModes button { font-size:14px; padding:11px }
+  .panel { border-radius:17px }
+  .mini,.micro { font-size:10px }
+  .condition { min-height:auto }
+  .foot .small { max-width:70% }
+  }
+  @media(max-width:365px) {
+  .stage .micro { font-size:9px }
+  .navbutton { font-size:12px }
+  .primary,.secondary { font-size:12px; padding:8px 10px }
+  .brand { font-size:20px }
+  }
+</style>
+</head>
+<body>
+<header><nav class="wrap flex split">
+<div class="brand flex"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M2 10v4M7 6v12M12 2v20M17 8v8M22 10v4"/></svg></span>Relay<span class="navtag">Military transition desk</span></div>
+<div class="flex"><button class="navbutton" data-show="sources">Sources</button><button class="navbutton" data-show="guide"><span data-icon="help"></span> Test guide</button></div>
+</nav></header>
+<div class="wrap">
+<div class="top flex split"><div><h1>Who can take the call?</h1><p>Try an off-cycle internship request. See what happens when the counselor steps away.</p></div><div class="mode flex"><i class="dot"></i><span id="mode">Local demo · Simulated transfers</span></div></div>
+<main>
+<section class="panel" aria-label="Call simulator">
+<div class="stage">
+<div class="flex split"><span class="flex micro"><i class="dot"></i><span id="state">Ready to practice</span></span><div class="flex right"><span class="clock" id="clock">00:00</span><button id="sound" class="iconbtn" aria-label="Mute local speech" title="Mute local speech"></button></div></div>
+<canvas aria-hidden="true" id="wave"></canvas>
+<div class="controls flex"><button id="play" class="primary"><span data-icon="play"></span>Play sample call</button><button id="live" class="secondary"><span data-icon="head"></span>ElevenLabs</button></div>
+<p class="guideStub" id="stageNote">Listen to a simulated Army internship inquiry.</p>
+</div>
+<div class="transcript">
+<div class="bar flex split"><h2>Conversation</h2><button id="reset" class="textlink"><span data-icon="reset"></span>New call</button></div>
+<div class="lines" tabindex="0" role="log" aria-live="polite" aria-label="Call transcript" id="lines"></div>
+<div class="options" id="answers"></div>
+<form id="say"><input spellcheck="false" type="text" id="caller" maxlength="380" autocomplete="off" aria-label="Your question or response" placeholder="Type your reply or use dictation">
+<button id="mic" type="button" aria-label="Voice input options" title="Use on-device dictation"><span data-icon="mic"></span></button><button id="send" type="submit" aria-label="Send to Relay"><span data-icon="send"></span></button></form>
+<p class="small" id="help" role="status">Use fictional details. No calls, bookings or messages leave the practice desk.</p>
+</div>
+</section>
+<aside class="side">
+<section class="panel pad">
+<div class="mini">Simulation controls</div><h2>Counselor availability</h2>
+<div id="conditions" class="deskModes" role="group" aria-label="Simulated staff availability"></div>
+<div id="condition" class="condition"></div>
+<div class="outside"><div class="mini">Routing log</div><div class="route" id="route">Waiting for a question</div>
+<p id="tip">Choose a caller below or type a question to begin.</p>
+<ul aria-label="Routing events" id="trace" class="trace"></ul><div id="result" role="status" hidden></div><p id="take" hidden></p><a id="next" hidden target="_blank" rel="noopener noreferrer">Open official guidance ↗</a></div>
+</section>
+<section class="panel pad"><h2>Try a different caller</h2><p>Starts a fresh practice call with the selected staffing condition.</p><div id="cards" class="cards"></div></section>
+</aside>
+</main>
+<div class="foot flex split"><p class="small">Independent prototype by Parker Mitchell. For practice only. No access to government systems or personal records.</p><button class="textlink" id="export">Save test note <span data-icon="save"></span></button></div>
+</div>
+<dialog id="modal"><div class="flex split"><h2 id="dialogTitle"></h2><button class="close" aria-label="Close" id="close">×</button></div><div id="dialogText"></div></dialog>
+<script>/*DESK*/</script>
+<script>/*APP*/</script>
+</body></html>

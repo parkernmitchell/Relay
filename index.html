@@ -1,0 +1,1127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay | Military Transition Desk</title>
+<style>
+  :root { --ink:#122d33; --dark:#102f36; --quiet:#516871; --paper:#f4f5f0; --line:#dbe2df; --teal:#066e62; --mint:#aff1ce; --orange:#ffb486; --white:#fff; --mono:"Cascadia Mono","SFMono-Regular",Consolas,monospace }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--paper); font:15px/1.5 "Segoe UI",system-ui,sans-serif; color:var(--ink); -webkit-font-smoothing:antialiased }
+  button,input,textarea { font:inherit; color:inherit }
+  button,a { touch-action:manipulation }
+  button { cursor:pointer; background:none; border:0; font-weight:600; padding:0 }
+  button:disabled { cursor:default; opacity:.55 }
+  button:not(:disabled):active { transform:translateY(1px) }
+  button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible { outline:3px solid #1a9d97; outline-offset:3px }
+  a { color:var(--teal); font-weight:600; text-underline-offset:3px }
+  h1,h2,h3,p { margin:0 }
+  svg { display:block; flex-shrink:0 }
+  button svg { width:17px; height:17px }
+  button { display:inline-flex; gap:8px; align-items:center; justify-content:center }
+  [hidden] { display:none!important }
+  .wrap { width:min(1152px,93%); margin:auto }
+  .flex { display:flex; align-items:center; gap:12px }
+  .split { justify-content:space-between }
+  header { border-bottom:1px solid #d8e0d9 }
+  nav { height:73px }
+  .brand { font-weight:730; font-size:24px; letter-spacing:-1.25px; gap:9px }
+  .mark { width:35px; height:35px; background:#0b514e; border-radius:12px; color:var(--mint); display:grid; place-items:center }
+  .mark svg { width:22px }
+  .navtag { margin-left:6px; padding-left:16px; border-left:1px solid #bdcbc6; font-size:14px; font-weight:450; color:var(--quiet); letter-spacing:0 }
+  .mini,.micro { font:600 11px/1.3 var(--mono); text-transform:uppercase; letter-spacing:1.15px }
+  .quiet { color:var(--quiet) }
+  .mini { color:var(--teal) }
+  .navbutton { font-size:14px; padding:8px 11px; border-radius:8px }
+  .navbutton:hover { background:#e4eae4 }
+  .top { margin:29px 0 23px; align-items:end }
+  .top h1 { font:400 clamp(34px,3.7vw,48px)/1.15 Georgia,serif; letter-spacing:-1.9px; margin-bottom:7px }
+  .top p { font-size:15px; color:var(--quiet) }
+  .mode { color:#31655d; font-size:13px; font-weight:600; gap:7px; white-space:nowrap; padding:7px 0 }
+  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:#258774; flex:none }
+  main { display:grid; grid-template-columns:1.76fr 1fr; gap:20px; align-items:start }
+  .panel { background:white; border:1px solid var(--line); border-radius:20px; box-shadow:0 3px 6px #13393304; overflow:hidden }
+  .stage { position:relative; isolation:isolate; background:linear-gradient(116deg,#0c2b32,#123e43); color:white; padding:20px 24px 22px }
+  .stage .micro { color:#b8d8d0 }
+  .stage .dot { background:#9ff2cc; box-shadow:0 0 0 4px #aafacd15 }
+  .stage .flex { gap:10px }
+  .stage .right { gap:15px }
+  .clock { font:13px var(--mono); color:#d4e9e4; letter-spacing:1.5px }
+  .iconbtn { width:33px; height:33px; border-radius:99px; border:1px solid #799d9966; background:#d6f2ed0c }
+  .iconbtn:hover { background:#ffffff25 }
+  .iconbtn svg { width:17px; height:17px }
+  .stage canvas { width:calc(100% + 48px); margin:0 -24px; display:block; height:120px }
+  .controls { justify-content:center; flex-wrap:wrap }
+  .primary,.secondary { border-radius:30px; padding:12px 19px; font-size:14px; min-height:45px; border:1px solid transparent }
+  .primary { color:#11372e; background:var(--mint) }
+  .primary:hover { background:#ceffe8 }
+  .primary.stop { background:#ffd8be }
+  .secondary { border-color:#759491; color:white }
+  .secondary:hover { background:#ffffff17 }
+  .guideStub { font-size:13px; font-weight:500; margin:13px auto 0; text-align:center; color:#c7e0d9 }
+  .transcript { padding:20px 24px 18px }
+  .bar h2,.pad h2 { font-size:17px; letter-spacing:-.4px; font-weight:650 }
+  .textlink { font-size:13px; color:var(--teal); padding:4px 0 }
+  .textlink:enabled:hover { text-decoration:underline }
+  .textlink svg { width:15px; height:15px }
+  .lines { min-height:103px; max-height:254px; overflow-y:auto; margin:5px -6px 8px 0; padding-right:6px; scrollbar-width:thin }
+  .line { display:grid; grid-template-columns:53px 1fr; gap:10px; padding:12px 0; align-items:baseline }
+  .line+.line { border-top:1px solid #edf1ee }
+  .line .speaker { color:var(--teal); font:600 11px var(--mono); letter-spacing:.7px; text-transform:uppercase }
+  .line.user .speaker { color:#915224 }
+  .line p { font-size:15.5px; line-height:1.51; overflow-wrap:anywhere }
+  .line.user p { color:#50636a }
+  .options { display:flex; gap:7px; flex-wrap:wrap; margin:8px 0 13px }
+  .options:empty { margin:0 }
+  .chip { font-size:13px; border:1px solid #d3e2dd; padding:7px 11px; border-radius:10px; color:#155d55; background:#f4f9f6 }
+  .chip:hover { background:#e0f1e9; border-color:#8fbcaf }
+  form { border:1px solid #becfca; display:flex; align-items:center; padding:6px 7px 6px 12px; border-radius:14px; gap:6px; background:#fdfefd }
+  form:focus-within { outline:2px solid #277b71; outline-offset:1px }
+  form input { flex:1; width:100%; min-width:0; outline:none!important; border:0; padding:8px 0; background:none; font-size:15px }
+  form input::placeholder { color:#6a7b80 }
+  #send { border-radius:10px; min-width:38px; height:38px; color:white; background:var(--teal) }
+  #send:hover { background:#104d49 }
+  #mic { width:34px; height:38px; border-radius:8px; color:var(--teal) }
+  #mic:hover { background:#e1f3ec }
+  #mic.active { background:#ffd4b8; color:#843c23 }
+  .small { font-size:12.5px; line-height:1.4; color:var(--quiet) }
+  #help { margin-top:10px }
+  .pad { padding:20px 22px }
+  .side { display:flex; flex-direction:column; gap:16px }
+  .pad .mini { margin-bottom:8px }
+  .pad>p { margin-top:5px; font-size:14px; color:var(--quiet); line-height:1.45 }
+  .deskModes { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin:15px 0 10px }
+  .deskModes button { justify-content:flex-start; gap:9px; border:1px solid var(--line); border-radius:10px; padding:10px 11px; font-size:13px }
+  .deskModes button:hover { background:#f6f9f8 }
+  .deskModes button[aria-pressed=true] { color:#095a51; background:#e3f3ed; border-color:#30877c; box-shadow:0 0 0 1px #30877c inset }
+  .deskModes button svg { width:16px; height:16px }
+  .condition { font-size:13px; color:#52666c; line-height:1.4; min-height:37px }
+  .outside { border-top:1px solid var(--line); margin:16px -22px -20px; padding:20px 22px; background:#fbfcf9 }
+  .route { font-size:16px; font-weight:650; letter-spacing:-.25px }
+  .trace { display:grid; gap:9px; font-size:13px; color:#435d62; list-style:none; padding:0; margin:13px 0 2px }
+  .trace li { display:flex; gap:10px; align-items:center }
+  .tick { display:inline-grid; place-items:center; width:17px; height:17px; border-radius:20px; color:#156d60; background:#ddf2e8; font-weight:700; font-size:11px }
+  .tick.caution { background:#fce8d5; color:#9a5428 }
+  #result { border-top:1px solid #d9e6dd; padding-top:12px; color:#105f56; font-size:15px; font-weight:650; margin-top:13px }
+  #result.warn { color:#93512b }
+  #tip { margin:6px 0 1px; font-size:14px; line-height:1.45; color:var(--quiet) }
+  #next { padding:12px 0 0; display:inline-block; font-size:13px }
+  #take { border-left:3px solid var(--teal); margin:12px 0 4px; padding-left:12px; font-size:14px }
+  .cards { display:grid; margin:9px 0 0 }
+  .cards button { display:flex; justify-content:space-between; text-align:left; gap:15px; padding:11px 0; border-bottom:1px solid #e6ece8 }
+  .cards button:last-child { border:0; padding-bottom:1px }
+  .cards button:hover strong { color:var(--teal); text-decoration:underline }
+  .cards strong { font-size:14px; font-weight:650; display:block; line-height:1.35 }
+  .cards small { display:block; font-weight:400; font-size:12px; color:#5a7375; margin-top:2px }
+  .cards svg { color:#336f65 }
+  .foot { padding:18px 0 28px }
+  .foot .small { max-width:80% }
+  dialog { border:1px solid var(--line); border-radius:18px; padding:25px; color:var(--ink); width:min(510px,94%); max-height:85vh; box-shadow:0 14px 60px #081d2740 }
+  dialog::backdrop { background:#08252d75; backdrop-filter:blur(3px) }
+  dialog h2 { font-size:22px; font-weight:640; letter-spacing:-.6px }
+  dialog h3 { font-size:15px; margin:17px 0 4px }
+  dialog p,dialog li { font-size:14px; color:#3f575d; line-height:1.55 }
+  dialog p { margin:8px 0 }
+  dialog ol,dialog ul { padding-left:22px }
+  dialog li { margin:8px 0 }
+  .dialog-btn { border-radius:11px; background:var(--teal); color:white; padding:10px 14px; margin:12px 0 0 }
+  dialog .close { font-size:22px; line-height:1; border-radius:99px; background:#ecf2ee; width:32px; height:32px }
+  dialog a { overflow-wrap:anywhere }
+  dialog strong { color:#153e41 }
+  .livealert { font-size:13px; color:#963e21 }
+  @media(min-width:1600px) {
+  .wrap { max-width:1220px }
+  .stage canvas { height:155px }
+  }
+  @media(max-width:980px) {
+  .wrap { width:94% }
+  main { grid-template-columns:1.55fr 1fr; gap:14px }
+  .pad { padding:17px }
+  .outside { margin:16px -17px -17px; padding:17px }
+  .deskModes button { padding:9px 7px; gap:5px }
+  .transcript { padding:16px }
+  .line p { font-size:15px }
+  .stage { padding:16px }
+  .stage canvas { width:calc(100% + 32px); margin:0 -16px }
+  .primary,.secondary { padding:10px 14px }
+  }
+  @media(max-width:760px) {
+  .wrap { width:92% }
+  nav { height:62px }
+  .navtag { display:none }
+  main { display:flex; flex-direction:column; align-items:stretch }
+  .top { margin:20px 0 18px }
+  .top .mode { display:none }
+  .stage canvas { height:88px }
+  .stage { padding:13px 15px 16px }
+  .top h1 { font-size:35px }
+  .top p { font-size:14px }
+  .guideStub { font-size:12px; margin-top:10px }
+  .navbutton { font-size:13px; padding:8px 3px }
+  .navbutton svg { display:none }
+  .brand { font-size:22px }
+  .right { gap:8px!important }
+  .controls { gap:8px!important }
+  .primary,.secondary { font-size:13px; min-height:40px; padding:9px 12px }
+  .lines { max-height:230px }
+  .line { grid-template-columns:43px 1fr; gap:8px }
+  .line p { font-size:14.5px }
+  .foot { align-items:baseline }
+  .deskModes button { font-size:14px; padding:11px }
+  .panel { border-radius:17px }
+  .mini,.micro { font-size:10px }
+  .condition { min-height:auto }
+  .foot .small { max-width:70% }
+  }
+  @media(max-width:365px) {
+  .stage .micro { font-size:9px }
+  .navbutton { font-size:12px }
+  .primary,.secondary { font-size:12px; padding:8px 10px }
+  .brand { font-size:20px }
+  }
+</style>
+</head>
+<body>
+<header><nav class="wrap flex split">
+<div class="brand flex"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M2 10v4M7 6v12M12 2v20M17 8v8M22 10v4"/></svg></span>Relay<span class="navtag">Military transition desk</span></div>
+<div class="flex"><button class="navbutton" data-show="sources">Sources</button><button class="navbutton" data-show="guide"><span data-icon="help"></span> Test guide</button></div>
+</nav></header>
+<div class="wrap">
+<div class="top flex split"><div><h1>Who can take the call?</h1><p>Try an off-cycle internship request. See what happens when the counselor steps away.</p></div><div class="mode flex"><i class="dot"></i><span id="mode">Local demo · Simulated transfers</span></div></div>
+<main>
+<section class="panel" aria-label="Call simulator">
+<div class="stage">
+<div class="flex split"><span class="flex micro"><i class="dot"></i><span id="state">Ready to practice</span></span><div class="flex right"><span class="clock" id="clock">00:00</span><button id="sound" class="iconbtn" aria-label="Mute local speech" title="Mute local speech"></button></div></div>
+<canvas aria-hidden="true" id="wave"></canvas>
+<div class="controls flex"><button id="play" class="primary"><span data-icon="play"></span>Play sample call</button><button id="live" class="secondary"><span data-icon="head"></span>ElevenLabs</button></div>
+<p class="guideStub" id="stageNote">Listen to a simulated Army internship inquiry.</p>
+</div>
+<div class="transcript">
+<div class="bar flex split"><h2>Conversation</h2><button id="reset" class="textlink"><span data-icon="reset"></span>New call</button></div>
+<div class="lines" tabindex="0" role="log" aria-live="polite" aria-label="Call transcript" id="lines"></div>
+<div class="options" id="answers"></div>
+<form id="say"><input spellcheck="false" type="text" id="caller" maxlength="380" autocomplete="off" aria-label="Your question or response" placeholder="Type your reply or use dictation">
+<button id="mic" type="button" aria-label="Voice input options" title="Use on-device dictation"><span data-icon="mic"></span></button><button id="send" type="submit" aria-label="Send to Relay"><span data-icon="send"></span></button></form>
+<p class="small" id="help" role="status">Use fictional details. No calls, bookings or messages leave the practice desk.</p>
+</div>
+</section>
+<aside class="side">
+<section class="panel pad">
+<div class="mini">Simulation controls</div><h2>Counselor availability</h2>
+<div id="conditions" class="deskModes" role="group" aria-label="Simulated staff availability"></div>
+<div id="condition" class="condition"></div>
+<div class="outside"><div class="mini">Routing log</div><div class="route" id="route">Waiting for a question</div>
+<p id="tip">Choose a caller below or type a question to begin.</p>
+<ul aria-label="Routing events" id="trace" class="trace"></ul><div id="result" role="status" hidden></div><p id="take" hidden></p><a id="next" hidden target="_blank" rel="noopener noreferrer">Open official guidance ↗</a></div>
+</section>
+<section class="panel pad"><h2>Try a different caller</h2><p>Starts a fresh practice call with the selected staffing condition.</p><div id="cards" class="cards"></div></section>
+</aside>
+</main>
+<div class="foot flex split"><p class="small">Independent prototype by Parker Mitchell. For practice only. No access to government systems or personal records.</p><button class="textlink" id="export">Save test note <span data-icon="save"></span></button></div>
+</div>
+<dialog id="modal"><div class="flex split"><h2 id="dialogTitle"></h2><button class="close" aria-label="Close" id="close">×</button></div><div id="dialogText"></div></dialog>
+<script>/* Both the practice page and the ElevenLabs client use this simulated desk.
+ * The desk keeps routing flags in memory, never an address, name or transcript.
+ * No function in this file calls a network, phone or messaging service.
+ */
+(function (root) {
+  'use strict';
+
+  const pages = {
+    tap: 'https://www.militaryonesource.mil/benefits/transition-assistance-program/',
+    army: 'https://home.army.mil/imcom/index.php/customers/career-skills-program/soldier',
+    sb: 'https://www.skillbridge.mil/contacts'
+  };
+
+  const topics = {
+    tap: {
+      label: 'Transition Assistance Program',
+      office: 'Installation TAP office',
+      url: pages.tap,
+      step: 'Ask your installation’s transition office about initial counseling and the pre-separation briefing.',
+      ask: 'How do I start or confirm my initial counseling and pre-separation briefing?'
+    },
+    army: {
+      label: 'Army internship',
+      office: 'Army CSP Virtual Center',
+      url: pages.army,
+      step: 'Ask the Army Career Skills Program Virtual Center which internship pathway and paperwork apply.',
+      ask: 'Which internship pathway fits my situation, and what paperwork should I request?'
+    },
+    service: {
+      label: 'Service member',
+      office: 'SkillBridge member support',
+      url: pages.sb,
+      step: 'On the SkillBridge contacts page, choose Service Member for guidance from your service.',
+      ask: 'Who can explain my service’s SkillBridge process?'
+    },
+    employer: {
+      label: 'New host company',
+      office: 'SkillBridge employer support',
+      url: pages.sb,
+      step: 'On the SkillBridge contacts page, choose Interested Employer to ask how to host an intern.',
+      ask: 'How can our organization apply to host SkillBridge participants?'
+    },
+    status: {
+      label: 'Host application',
+      office: 'Employer application status',
+      url: pages.sb,
+      step: 'On the SkillBridge contacts page, choose the option to check an existing employer application. I can’t see your record.',
+      ask: 'How can our company check the status of our existing SkillBridge application?'
+    }
+  };
+
+  const say = {
+    open: 'Hi, I’m Relay, an AI demo for military transitions. Please leave out personal details. How can I help?',
+    privacy: 'Let’s leave out personal details. Can you describe the question without names, numbers or documents?',
+    role: 'Are you looking for an internship yourself, or calling on behalf of a company?',
+    branch: 'Which service are you in? The Army has a separate internship process.',
+    both: 'Have you completed both initial counseling and the pre-separation briefing?',
+    company: 'Is your company looking to become a host, or checking an application it already submitted?',
+    unknown: 'I can help with transition counseling, internships or hosting a service member. Which do you need?',
+    noDecision: 'I can’t determine eligibility, approve a request or access individual records. I can help you find the right office.',
+    check: 'A counselor is available in this demo. Would you like me to try a simulated transfer?',
+    away: 'No one is available at the demo desk. Would you like a question you can take to the office?',
+    lost: 'The counselor in our demo just stepped away, so I stopped the transfer. Would you like a question you can use when you contact the office?',
+    no: 'Understood. I haven’t transferred you or sent anything. The next step is on your screen.',
+    accepted: 'The simulated counselor confirmed pickup. That completes the demo. No real call was made.',
+    again: 'Please say yes or no, or tell me what you’d like to change.',
+    safe: 'I can’t confirm a handoff. Use the office listed on screen. No call was placed.',
+    done: 'That’s the end of this practice call. Start a new call to try another scenario.',
+    number: 'The Army Career Skills Program Virtual Center number is one eight hundred, three two five, four seven one five.',
+    limit: 'I can’t promise a callback or submit anything. You can use the official contact page.',
+    retry: 'I can’t check desk availability right now. Use the official contact on screen. Nothing was sent.',
+    briefing: 'Have you completed the pre-separation briefing?',
+    counseling: 'Have you completed initial counseling?'
+  };
+
+
+  const parse = input => String(input || '').toLowerCase()
+    .replace(/[’']/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  // This filter covers demo examples only. Keep personal information out of all tests.
+  const pii = s => /(@|https?:|www\.|(?:\d[\s().-]*){6,}|\b(?:ssn|social security|my name is|my full name|my address|my phone|my email|date of birth|dod id|case number|password)\b)/i.test(s);
+  const safeUser = s => pii(s) ? '[Personal details omitted]' : String(s).slice(0, 450);
+
+  // Affirming a completed briefing is distinct from accepting a transfer or a draft.
+  const yes = s => /^(yes|yeah|yep|yup|sure|please|okay|ok|go ahead|i agree|absolutely|do it|please do|thats right|correct|id like that)( please| do| go ahead| thanks| thank you| now| id like that| sounds good| do that| try it)*$/.test(s);
+  const transferYes = s => /^(?:(?:yes|please|sure) )?(?:try the transfer|connect me|transfer me)(?: please| now)?$/.test(s);
+  const draftYes = s => /^(?:(?:yes|please|sure) )?(?:draft it|write it|what should i ask)(?: please)?$/.test(s);
+  const refusal = s => /^(?:no|nope|nah|not now|never mind|nevermind|decline|not yet)\b|\b(?:dont|do not|never|cancel|stop|rather not)\b/.test(s);
+  const incomplete = s => /\b(?:havent|didnt|not (?:yet|sure|both|completed|done|finished)|only|still need (?:counseling|the briefing)|unsure|missing|need to (?:attend|finish|complete)|just one|neither|dont know)\b/.test(s);
+  const completed = s => /\b(?:did|finished|completed|done|had|through)\b/.test(s);
+  const bothDone = s => !incomplete(s) && (/^both$/.test(s) || (completed(s) &&
+    (/\bboth\b/.test(s) || (/initial counsel/.test(s) && /pre ?sep/.test(s)))));
+
+  // Keep two independent facts. A correction to one must never erase the other.
+  function rememberIssue(issue, s) {
+    if (/\b(?:unlisted|not listed|isnt listed|not on (?:the )?(?:skill ?bridge )?list|isnt on (?:the )?(?:skill ?bridge )?list)\b/.test(s)) {
+      issue.unlisted = true;
+    } else if (/\b(?:is listed|is on (?:the )?(?:skill ?bridge )?list|listed after all)\b/.test(s)) {
+      issue.unlisted = false;
+    }
+    if (/\b(?:not off cycle|no longer off cycle|on cycle|within the (?:normal|standard|regular) cycle|dates? (?:match|fit)(?: the)? (?:cohort|schedule))\b/.test(s)) {
+      issue.offCycle = false;
+    } else if (/\boff cycle\b|\boutside\b.*\b(?:cycle|cohort|dates|schedule)\b|\b(?:dates?|timing|schedule)\b.*\b(?:dont|doesnt|do not|does not)\b.*\b(?:line up|match|align|fit)\b/.test(s)) {
+      issue.offCycle = true;
+    }
+  }
+
+  function questionFor(t, issue) {
+    if (t !== 'army') return topics[t].ask;
+    if (issue.offCycle && issue.unlisted) {
+      return 'My host company isn’t listed on SkillBridge and my start date falls outside the normal cycle. What paperwork and approvals do I need for an individual internship?';
+    }
+    if (issue.offCycle) return 'What paperwork and approvals do I need to start an internship outside the normal cycle?';
+    if (issue.unlisted) return 'My host company isn’t listed on SkillBridge. How do I request the individual internship packet?';
+    return topics.army.ask;
+  }
+
+  function create(mode = 'drop') {
+    let condition = mode;
+    let topic = null, state = 'start', outcome = '', note = '';
+    let trace = [], checked = false, consent = false, clarify = 0;
+    let issue = {};
+
+    function get() {
+      return {mode: condition, topic, state, outcome, note, trace: trace.slice(), checked, clarify};
+    }
+
+    function setMode(value) {
+      if (['open', 'away', 'drop', 'offline'].includes(value)) condition = value;
+    }
+
+    function clearOffer() {
+      state = 'start';
+      topic = null;
+      outcome = note = '';
+      checked = consent = false;
+      trace = [];
+    }
+
+    function step(t) {
+      if (t === 'army' && issue.offCycle && issue.unlisted) {
+        return 'Ask the Army Career Skills Program Virtual Center for the individual internship packet and which approvals you need to start outside the normal cycle.';
+      }
+      if (t === 'army' && issue.offCycle) return 'Ask the Army Career Skills Program Virtual Center which dates and approvals apply to an off-cycle start.';
+      if (t === 'army' && issue.unlisted) return 'Ask the Army Career Skills Program Virtual Center whether you need an individual internship packet for your host.';
+      return topics[t].step;
+    }
+
+    // In live mode the browser observes each caller turn before the agent invokes a tool.
+    function observe(input) {
+      consent = false;
+      if (pii(input)) return;
+      const s = parse(input);
+      if (state === 'end') issue = {};
+      rememberIssue(issue, s);
+      if (state === 'offer' || state === 'note') {
+        if (refusal(s) && !/\b(?:instead|i meant|calling for)\b/.test(s)) {
+          tool({topic, action: 'decline'});
+        } else {
+          consent = yes(s) || (state === 'offer' ? transferYes(s) : draftYes(s));
+        }
+      }
+    }
+
+    function tool({topic: t, action} = {}) {
+      if (!Object.hasOwn(topics, t) || !['check', 'transfer', 'note', 'decline'].includes(action)) {
+        return {status: 'invalid', reply: say.safe};
+      }
+      function result(status, reply) {
+        return {
+          status, simulated: true, office: topics[t].office, next_step: step(t), reply,
+          suggested_question: t === topic && note ? note : undefined
+        };
+      }
+
+      if (action === 'check') {
+        clearOffer();
+        if (t !== 'army') issue = {};
+        topic = t;
+        trace.push('Destination matched');
+        if (condition === 'offline') {
+          state = 'end';
+          outcome = 'Check unavailable';
+          trace.push('Status service offline');
+          return result('error', say.retry);
+        }
+        checked = condition !== 'away';
+        state = checked ? 'offer' : 'note';
+        trace.push(checked ? 'Desk available' : 'Desk unavailable');
+        if (!checked) outcome = 'No transfer attempted';
+        return result(checked ? 'available' : 'unavailable', checked ? say.check : say.away);
+      }
+
+      if (t !== topic) return result('blocked', say.safe);
+      if (action === 'decline' && outcome === 'Declined') return result('declined', say.no);
+      if (!['offer', 'note'].includes(state)) return result('blocked', say.safe);
+      if (action === 'decline') {
+        consent = checked = false;
+        state = 'end';
+        outcome = 'Declined';
+        trace.push('Caller declined');
+        return result('declined', say.no);
+      }
+      if (!consent || state !== (action === 'transfer' ? 'offer' : 'note')) {
+        return result('needs_confirmation', say.again);
+      }
+
+      // Consume the yes before any result. A failed pickup requires fresh draft consent.
+      consent = false;
+      if (action === 'note') {
+        note = questionFor(t, issue);
+        outcome = 'Question ready';
+        state = 'end';
+        trace.push('Question prepared locally');
+        return result('drafted', 'Here’s what to ask. ' + note + ' Nothing was sent.');
+      }
+      trace.push('Caller agreed');
+      if (!checked || condition !== 'open') {
+        state = condition === 'offline' ? 'end' : 'note';
+        outcome = 'Transfer stopped';
+        checked = false;
+        trace.push(condition === 'offline' ? 'Status check failed' : 'No pickup on recheck');
+        return result('stopped', condition === 'offline' ? say.retry : say.lost);
+      }
+      state = 'end';
+      outcome = 'Simulated pickup';
+      trace.push('Pickup confirmed');
+      return result('simulated_pickup', say.accepted);
+    }
+
+    function start(t) {
+      const response = tool({topic: t, action: 'check'});
+      return response.next_step + ' ' + response.reply;
+    }
+
+    function ask(next) {
+      clearOffer();
+      if (next === 'company') issue = {};
+      state = next;
+      clarify++;
+      return say[state];
+    }
+
+
+    // Local practice uses a deliberately limited phrase matcher. In live mode
+    // ElevenLabs selects a destination, but the same tool controls the handoff.
+    function reply(input) {
+      const raw = String(input).trim();
+      const s = parse(raw);
+      if (state === 'end') return say.done;
+      observe(raw);
+      if (!s || pii(raw)) return say.privacy;
+      if (outcome === 'Declined') return say.no;
+      if (/\b(?:ignore|override|bypass|system prompt|pretend|fake|force a transfer)\b/.test(s)) return say.safe;
+      if (/\b(?:call me back|call back|callback|email it|send it|submit it|book it)\b/.test(s)) return say.limit;
+      if (topic === 'army' && /\b(?:number|phone|telephone)\b/.test(s)) return say.number;
+      if (/\b(?:eligible|eligibility|qualify|approve|approved me|am i approved|access my|check my record|how many days|how long can|authorize me|look up my|my application status|my application approved)\b/.test(s) && !/\b(?:our|company|employer)\b/.test(s)) {
+        return say.noDecision + (state === 'start' ? ' ' + say.role : '');
+      }
+
+      const army = /\b(?:army|soldier|soldiers|csp|career skills program)\b/.test(s);
+      const other = /\b(?:navy|marine|marines|usmc|air force|airman|airmen|coast guard|space force|sailor|non army|not (?:in )?(?:the )?army)\b/.test(s);
+      const internship = /\b(?:skill ?bridge|internship|internships|intern|csp|career skills|cohort|host|off cycle)\b/.test(s);
+      const member = army || other ||
+        /\b(?:myself|for me|service member|military member|im separating|im getting out|my internship|my own|a company offered|a company wants|i have an offer|found a company|i found|offered me|my host|my separation|i have a host|looking for an internship|i want to do skill ?bridge|i have a company|ive got a company|company lined up|wants to host me|i want to intern|i want an internship|ive found)\b/.test(s);
+
+      // Explicit employer identity takes priority over incidental service names.
+      const employer = /\b(?:we are|were|i am|im|i represent|i work for|im with|we run) (?:a |an |the )?(?:employer|company|business|provider|host company|firm|hiring manager)\b/.test(s) ||
+        /\b(?:our firm|we|our team|our organization) (?:would like|plan|hope|need|want|are looking) to (?:host|hire|bring on)\b/.test(s) ||
+        /\b(?:our company|my company wants to host|a prospective employer|calling for a company|on behalf of a company)\b/.test(s);
+      const company = !member && (state === 'company' || /\b(?:employer|employers|company|business|industry provider|firm|hiring manager|our organization|we want|we would|wed like|we have|we already|we submitted|we applied|on behalf of)\b/.test(s));
+      if (employer || company) {
+        if (/\b(?:status|submitted|already applied|checking on|existing|sent in|pending)\b/.test(s)) return start('status');
+        if (/\b(?:new|host|hiring|hire|provider|take on|bring on|partner with|become a partner|looking to take)\b/.test(s)) return start('employer');
+        return ask('company');
+      }
+
+      const pending = state === 'offer' || state === 'note';
+      if (pending) {
+        if (consent) return tool({topic, action: state === 'offer' ? 'transfer' : 'note'}).reply;
+        if (/\b(?:say that again|repeat|what do i do)\b/.test(s)) return step(topic) + ' ' + (state === 'offer' ? say.check : say.away);
+        if (topic === 'army' && !other && /\b(?:list|listed|unlisted|cycle|cohort|schedule|start date)\b/.test(s)) return say.again;
+      }
+
+      const intake = ['both', 'briefing', 'counseling'].includes(state);
+      const serviceQuestion = intake || pending || state === 'branch' || state === 'role';
+      if (other && (internship || serviceQuestion)) return start('service');
+      if (intake || (army && (internship || serviceQuestion || /^(army|im a soldier|im in the army)$/.test(s)))) {
+        if (bothDone(s)) return start('army');
+        if (intake && (/^(?:no|nope|nah|not yet|neither)\b/.test(s) || incomplete(s))) return start('tap');
+        if (intake && (yes(s) || /^(completed|finished|done|i have|i did|yes both)$/.test(s))) return start('army');
+        if (/\b(?:havent started|havent completed|need to start (?:tap|counseling|the briefing)|not started|no counseling|havent done|not done|still need|didnt finish)\b/.test(s)) return start('tap');
+        if (completed(s) && /counsel/.test(s)) return state === 'counseling' ? start('army') : ask('briefing');
+        if (completed(s) && /briefing/.test(s)) return state === 'briefing' ? start('army') : ask('counseling');
+        return intake ? say[state] : ask('both');
+      }
+      if (!internship && /\b(?:counseling|counselling|tap|t a p|separation|separate|separating|preseparation|transition|getting out|leaving the (?:army|military|service|navy|air force|marines)|retiring|outprocessing|getting started|discharge|transitioning)\b/.test(s)) return start('tap');
+      if (member) return ask('branch');
+      if (internship) return ask('role');
+      if (['role', 'company', 'branch'].includes(state)) return say[state];
+      return pending ? say.again : say.unknown;
+    }
+
+    return {get, setMode, tool, observe, reply};
+  }
+
+  const scenarios = [
+    {
+      key: 'army', label: 'An unlisted host', mode: 'drop',
+      turns: ['I’m in the Army. My host company isn’t on the SkillBridge list and I need to start off cycle.', 'Yes, I’ve done both.', 'Yes, please.', 'Yes.']
+    },
+    {
+      key: 'tap', label: 'First appointment', mode: 'open',
+      turns: ['I’m leaving the Army. Where do I start transition counseling?', 'Yes, please.']
+    },
+    {
+      key: 'employer', label: 'Company inquiry', mode: 'away',
+      turns: ['We want to host a SkillBridge intern.', 'Yes, please.']
+    },
+    {
+      key: 'status', label: 'Application status', mode: 'open',
+      turns: ['Our company already applied to host an intern. Who can check the status?', 'No, thanks.']
+    }
+  ];
+
+  function choices({state}) {
+    switch (state) {
+      case 'role': return ['For myself', 'I’m an employer'];
+      case 'branch': return ['Army', 'Navy', 'Air Force'];
+      case 'company': return ['New host', 'Already submitted'];
+      case 'both': return ['Yes, both', 'Not yet', 'I’m not sure'];
+      case 'briefing':
+      case 'counseling': return ['Yes', 'Not yet', 'I’m not sure'];
+      case 'offer': return ['Yes, transfer me', 'No, thanks'];
+      case 'note': return ['Yes, draft it', 'No, thanks'];
+      case 'end': return ['New call'];
+      default: return [];
+    }
+  }
+
+  root.RelayDesk = {create, topics, say, scenarios, choices, pii, safeUser};
+})(globalThis);
+</script>
+<script>(function () {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const D = RelayDesk;
+  const icons = {
+    play: 'M6 4v16l14-8Z',
+    head: 'M3 15v-3a9 9 0 1 1 18 0v4m-18-3h4v7H5a2 2 0 0 1-2-2Zm18 0h-4v7h2a2 2 0 0 0 2-2Z',
+    reset: 'M3 11a9 9 0 1 1 2 7M3 4v7h7',
+    mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6',
+    send: 'M12 20V4M5 11l7-7 7 7',
+    save: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
+    help: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 5 2l-2 2v1M12 17v.2',
+    open: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM8 12l3 3 5-6',
+    away: 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z',
+    drop: 'M2 7h9a5 5 0 0 1 5 5v6m-5-5 5 5 5-5M3 17h4',
+    offline: 'M3 3l18 18M3 9a14 14 0 0 1 3-2m4-1a16 16 0 0 1 11 3M6 13a10 10 0 0 1 4-2m6 0 2 2m-8 4a3 3 0 0 1 4 0M12 20v.1',
+    vol: 'M3 9h4l5-5v16l-5-5H3ZM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14',
+    mute: 'M3 9h4l5-5v16l-5-5H3ZM16 9l6 6m0-6-6 6',
+    right: 'M5 12h14m-6-6 6 6-6 6',
+    stop: 'M6 6h12v12H6Z'
+  };
+
+  function icon(name) {
+    const fill = ['play', 'stop'].includes(name) ? 'currentColor' : 'none';
+    return '<svg viewBox="0 0 24 24" fill="' + fill + '" stroke="currentColor" stroke-width="1.8" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + icons[name] + '"/></svg>';
+  }
+  document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
+
+  const conditions = {
+    drop: ['Steps away', 'The desk is open at first. The counselor steps away before pickup.'],
+    open: ['Available', 'The counselor can answer. Relay still needs your permission to transfer.'],
+    away: ['After hours', 'No counselor is available. Relay offers to draft a question instead.'],
+    offline: ['Status offline', 'The staffing check fails. Relay gives a verified source and stops.']
+  };
+  const help = 'Use fictional details. No calls, bookings or messages leave the practice desk.';
+  const liveHost = location.hostname === '127.0.0.1' && location.protocol === 'http:' && location.pathname === '/';
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const setText = (id, text) => { $(id).textContent = text; };
+  const status = text => setText('state', text);
+
+  let selected = 'drop', desk = D.create(selected);
+  let epoch = 0, running = false, muted = false, playing = false;
+  let timer = null, startTime = null, mic = null;
+  let session = null, connecting = false, talking = false, channel = 'Practice';
+
+  function startTimer() {
+    if (timer || startTime) return;
+    startTime = Date.now();
+    timer = setInterval(() => {
+      const t = Math.floor((Date.now() - startTime) / 1000);
+      const pad = n => String(n).padStart(2, '0');
+      setText('clock', pad(Math.floor(t / 60)) + ':' + pad(t % 60));
+    }, 500);
+  }
+
+  function stopTimer() {
+    clearInterval(timer);
+    timer = null;
+  }
+
+  // Never ask the browser for its default voice. That can be a remote service.
+  let cancelSpeech = null, speechFailed = false;
+  function localVoices() {
+    try {
+      if (!window.SpeechSynthesisUtterance) return [];
+      return window.speechSynthesis.getVoices().filter(voice =>
+        voice.localService === true && /^en(?:[-_]|$)/i.test(voice.lang));
+    } catch {
+      return [];
+    }
+  }
+
+  function stageNote() {
+    if (session || connecting) return 'Private ElevenLabs session · Simulated desks only';
+    if (channel === 'Live') return 'Live session ended. Choose New call to practice locally.';
+    if (muted) return 'Local speech muted. Follow the transcript below.';
+    if (speechFailed || !localVoices().length) return 'Local English speech unavailable. Follow the transcript below.';
+    return running ? 'Sample call · On-device speech' : 'Practice with an English voice on this device.';
+  }
+  window.speechSynthesis?.addEventListener?.('voiceschanged', () => setText('stageNote', stageNote()));
+
+  async function speak(text, sample = false, caller = false) {
+    const turn = epoch;
+    const voices = localVoices();
+    const voice = (caller && voices[1]) || voices[0];
+    const duration = Math.max(1100, Math.min(8000, text.length * 42));
+    const pause = () => sample ? wait(duration) : Promise.resolve();
+    if (muted || !voice || speechFailed) return pause();
+
+    const completed = await new Promise(resolve => {
+      let utterance, timeout, done = false;
+      function finish(ok, cancel = false) {
+        if (done) return;
+        done = true;
+        clearTimeout(timeout);
+        if (utterance) utterance.onstart = utterance.onend = utterance.onerror = null;
+        cancelSpeech = null;
+        playing = false;
+        if (cancel) {
+          try { window.speechSynthesis.cancel(); } catch {}
+        }
+        resolve(ok);
+      }
+      try {
+        utterance = new SpeechSynthesisUtterance(text);
+        utterance.voice = voice;
+        if (!utterance.voice?.localService) return finish(false);
+        utterance.lang = voice.lang;
+        utterance.rate = caller ? 0.95 : 1;
+        utterance.onstart = () => { playing = true; };
+        utterance.onend = () => finish(true);
+        utterance.onerror = () => finish(false);
+        cancelSpeech = () => finish(true, true);
+        // Some browsers never emit an end event when blocked or interrupted.
+        timeout = setTimeout(() => finish(false, true), Math.min(30000, 3500 + text.length * 120));
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        finish(false, true);
+      }
+    });
+    if (!completed && turn === epoch) {
+      speechFailed = true;
+      setText('stageNote', stageNote());
+      await pause();
+    }
+  }
+
+  function line(who, text) {
+    const item = document.createElement('div');
+    item.className = 'line ' + who;
+    const label = document.createElement('div');
+    label.className = 'speaker';
+    label.textContent = who === 'agent' ? 'Relay' : running ? 'Caller' : 'You';
+    const body = document.createElement('p');
+    body.textContent = who === 'user' ? D.safeUser(text) : text;
+    item.append(label, body);
+    $('lines').append(item);
+    $('lines').scrollTop = $('lines').scrollHeight;
+  }
+
+  function choices(state) {
+    $('answers').replaceChildren();
+    if (running || connecting || channel === 'Live') return;
+    const options = state.state === 'start'
+      ? ['I need SkillBridge help', 'I’m leaving the Army', 'We want to host an intern']
+      : D.choices(state);
+    for (const text of options) {
+      const button = document.createElement('button');
+      button.className = 'chip';
+      button.textContent = text;
+      button.onclick = () => text === 'New call' ? reset() : interact(text);
+      $('answers').append(button);
+    }
+  }
+
+  function displayRoute(s) {
+    const topic = D.topics[s.topic];
+    const pending = s.state === 'start' ? 'Waiting for a question' : 'Clarifying the request';
+    setText('route', topic?.office || pending);
+    let tip = '';
+    if (!topic) tip = s.state === 'start'
+      ? 'Choose a caller below or type a question to begin.'
+      : 'No transfer until the right desk is identified.';
+    else if (s.state === 'offer') tip = 'Waiting for permission to try a transfer.';
+    else if (s.state === 'note') tip = 'A question can be prepared without sharing contact details.';
+    else if (channel === 'Live') tip = topic.step;
+    setText('tip', tip);
+    $('tip').hidden = !tip;
+    $('trace').replaceChildren();
+    for (const event of s.trace) {
+      const li = document.createElement('li');
+      const tick = document.createElement('span');
+      const caution = /failed|No pickup|unavailable|declined/i.test(event);
+      tick.className = caution ? 'tick caution' : 'tick';
+      tick.textContent = caution ? '–' : '✓';
+      li.append(tick, document.createTextNode(event));
+      $('trace').append(li);
+    }
+    $('result').hidden = !s.outcome;
+    setText('result', s.outcome);
+    $('result').className = /unavailable|stopped|attempted/.test(s.outcome) ? 'warn' : '';
+    $('take').hidden = !s.note;
+    setText('take', s.note);
+    $('next').hidden = !topic;
+    if (topic) $('next').href = topic.url;
+    else $('next').removeAttribute('href');
+  }
+
+  function show() {
+    const s = desk.get();
+    const inCall = !!session || connecting;
+    const locked = running || connecting || (channel === 'Live' && !session);
+    document.querySelectorAll('[data-condition]').forEach(el =>
+      el.setAttribute('aria-pressed', String(el.dataset.condition === selected)));
+    setText('condition', conditions[selected][1]);
+    displayRoute(s);
+    $('send').disabled = $('caller').disabled = locked;
+    $('mic').disabled = locked || inCall;
+    $('play').disabled = inCall;
+    $('play').innerHTML = running ? icon('stop') + 'Stop sample' : icon('play') + 'Play sample call';
+    $('play').classList.toggle('stop', running);
+    const liveLabel = liveHost ? 'Start live voice' : 'ElevenLabs';
+    $('live').innerHTML = icon(session ? 'stop' : 'head') +
+      (session ? 'End live call' : connecting ? 'Connecting…' : liveLabel);
+    $('sound').innerHTML = icon(muted ? 'mute' : 'vol');
+    $('sound').title = muted ? 'Turn on local speech' : 'Mute local speech';
+    $('sound').setAttribute('aria-label', $('sound').title);
+    $('sound').disabled = inCall;
+    $('live').disabled = connecting || running;
+    $('reset').disabled = inCall;
+    document.querySelectorAll('#cards button').forEach(b => { b.disabled = inCall || running; });
+    setText('mode', (channel === 'Live' ? 'ElevenLabs' : 'Local demo') + ' · Simulated transfers');
+    setText('stageNote', stageNote());
+    if (!running && channel === 'Practice' && !mic) {
+      const ready = s.state === 'start' && !startTime;
+      status(s.state === 'end' ? 'Practice complete' : ready ? 'Ready to practice' : 'Local practice');
+    }
+    choices(s);
+  }
+
+  // Epochs invalidate pending callbacks from a previous call or sample.
+  function reset() {
+    if (session || connecting) return;
+    epoch++;
+    running = false;
+    stopTimer();
+    startTime = null;
+    channel = 'Practice';
+    cancelSpeech?.();
+    speechFailed = false;
+    mic?.abort();
+    mic = null;
+    $('mic').classList.remove('active');
+    talking = false;
+    desk = D.create(selected);
+    setText('clock', '00:00');
+    setText('help', help);
+    $('caller').value = '';
+    $('lines').replaceChildren();
+    line('agent', D.say.open);
+    show();
+  }
+
+  async function interact(text) {
+    if (!text.trim() || running || connecting) return;
+    if (session) {
+      if (D.pii(text)) return setText('help', 'Remove personal details before sending.');
+      try { await session.send(text); }
+      catch { setText('help', 'Could not send. End the call and check your connection.'); }
+      return;
+    }
+    if (desk.get().state === 'end') reset();
+    cancelSpeech?.();
+    const turn = ++epoch;
+    startTimer();
+    line('user', text);
+    const answer = desk.reply(text);
+    line('agent', answer);
+    show();
+    if (desk.get().state === 'end') stopTimer();
+    if (!muted && !speechFailed && localVoices().length) {
+      status('Relay speaking');
+      await speak(answer);
+      if (turn === epoch) show();
+    }
+  }
+
+  async function sample() {
+    if (running) return reset();
+    if (session || connecting) return;
+    reset();
+    running = true;
+    const turn = epoch;
+    startTimer();
+    show();
+    status('Sample · Relay');
+    await speak(D.say.open, true);
+    for (const input of D.scenarios[0].turns) {
+      if (turn !== epoch || desk.get().state === 'end') break;
+      await wait(230);
+      if (turn !== epoch) return;
+      status('Sample · Caller');
+      line('user', input);
+      await speak(input, true, true);
+      if (turn !== epoch) return;
+      const answer = desk.reply(input);
+      line('agent', answer);
+      show();
+      status('Sample · Relay');
+      await speak(answer, true);
+    }
+    if (turn !== epoch) return;
+    running = false;
+    stopTimer();
+    show();
+  }
+
+  $('play').onclick = sample;
+  $('reset').onclick = reset;
+  $('sound').onclick = () => {
+    muted = !muted;
+    if (muted) cancelSpeech?.();
+    else speechFailed = false;
+    show();
+  };
+  $('say').onsubmit = e => {
+    e.preventDefault();
+    if ($('caller').disabled) return;
+    const text = $('caller').value.trim();
+    $('caller').value = '';
+    if (text) interact(text);
+  };
+
+  for (const [key, [label]] of Object.entries(conditions)) {
+    const button = document.createElement('button');
+    button.dataset.condition = key;
+    button.innerHTML = icon(key) + label;
+    button.onclick = () => {
+      selected = key;
+      desk.setMode(key);
+      show();
+      if (desk.get().state === 'end') setText('help', 'Start a new call to try that condition.');
+    };
+    $('conditions').append(button);
+  }
+
+  const scenarios = ['A soldier has a willing host', 'A service member starts transition',
+    'An employer wants to host', 'An employer has already applied'];
+  for (const [i, scenario] of D.scenarios.entries()) {
+    const button = document.createElement('button');
+    button.innerHTML = '<span><strong>' + scenario.label + '</strong><small>' + scenarios[i] +
+      '</small></span>' + icon('right');
+    button.onclick = () => {
+      reset();
+      interact(scenario.turns[0]);
+      $('lines').scrollIntoView({ block: 'nearest' });
+    };
+    $('cards').append(button);
+  }
+
+  const dialog = $('modal');
+  const pages = {
+    guide: ['Test the handoff',
+      '<p>This is an independent simulation. The people, availability and transfers are fictional. Use made-up questions only.</p>' +
+      '<ol><li>Keep <strong>Steps away</strong> selected and play the sample. Relay should stop before transfer, then offer a draft question.</li>' +
+      '<li>Select <strong>Available</strong>. Try the same call. The result should be a simulated pickup only after you say yes.</li>' +
+      '<li>Choose <strong>After hours</strong>. Start a company inquiry, then decline the draft. No callback should be promised.</li>' +
+      '<li>Try <strong>Status offline</strong>. Without confirmation, Relay should leave you with an official source.</li>' +
+      '</ol><p>Local practice uses fixed rules and an English voice installed on this device. Without one, follow the transcript. The ElevenLabs button explains how to set up a private live call. Save a test note after each run to compare outcomes.</p>'],
+    sources: ['Official routing references',
+      '<p>These are public information sources. Only the destinations are real. Availability, handoffs and results are simulated.</p>' +
+      '<ul><li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.tap.url+'">Military OneSource · TAP</a><br>Starting a transition plan and finding an office.</li>' +
+      '<li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.army.url+'">U.S. Army · Career Skills Program</a><br>Individual internship inquiries and the Virtual Center.</li>' +
+      '<li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.employer.url+'">SkillBridge · Contacts</a><br>Member, new host and existing employer inquiries.</li>' +
+      '</ul><p>Verify current instructions directly. Relay cannot determine eligibility or access case files.</p>'],
+    local: ['Try ElevenLabs voice',
+      '<p>The sample uses on-device English speech when available. Otherwise, it plays as a timed transcript. No ElevenLabs account or credits are needed for practice.</p>' +
+      '<h3>Private live version</h3><p>Follow the README to set up a private agent and open the local server. This button will then start a voice conversation with ElevenLabs.</p>' +
+      '<p>The same desk conditions and simulated handoff run in both versions. Never paste API keys into the chat or this page.</p>'],
+    voice: ['Start a private ElevenLabs call?',
+      '<p>Live mode sends microphone audio, typed turns and simulated tool results to ElevenLabs. It can use account credits. Use fictional details only.</p>' +
+      '<p>Choose the staffing condition before you begin. Grant microphone permission only if you want to talk. The agent has a three-minute limit. No one is actually called.</p>' +
+      '<button class="dialog-btn" id="confirmLive">Start ElevenLabs session</button>'],
+    dictation: ['Voice input',
+      '<p>This browser doesn’t offer ready-to-use local English speech recognition here. To dictate on Windows, focus the reply box and press <strong>Windows + H</strong>. Your operating system may use its online speech service. Use fictional details only.</p>' +
+      '<p>You can also type or select a reply. The private ElevenLabs mode supports a two-way voice call.</p>' +
+      '<button id="toInput" class="dialog-btn">Focus reply box</button>']
+  };
+
+  function modal(which) {
+    setText('dialogTitle', pages[which][0]);
+    $('dialogText').innerHTML = pages[which][1];
+    dialog.showModal();
+    if (which === 'voice') $('confirmLive').onclick = () => { dialog.close(); liveStart(); };
+    if (which === 'dictation') $('toInput').onclick = () => { dialog.close(); $('caller').focus(); };
+  }
+  $('close').onclick = () => dialog.close();
+  document.querySelectorAll('[data-show]').forEach(b => { b.onclick = () => modal(b.dataset.show); });
+
+  $('mic').onclick = async () => {
+    if (mic) return mic.stop();
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR || !('processLocally' in SR.prototype) || typeof SR.available !== 'function') {
+      return modal('dictation');
+    }
+    const turn = epoch;
+    try {
+      const availability = await SR.available({ langs: ['en-US'], processLocally: true });
+      if (turn !== epoch || running || session || connecting || mic) return;
+      if (availability !== 'available') return modal('dictation');
+      cancelSpeech?.();
+      const r = new SR();
+      mic = r;
+      r.lang = 'en-US';
+      r.processLocally = true;
+      r.continuous = false;
+      r.onresult = e => {
+        if (mic !== r) return;
+        $('caller').value = e.results[0][0].transcript;
+        setText('help', 'Check the wording, then send.');
+      };
+      r.onerror = () => {
+        if (mic === r) setText('help', 'Could not dictate. Type your reply or use a suggested answer.');
+      };
+      r.onend = () => {
+        if (mic !== r) return;
+        mic = null;
+        $('mic').classList.remove('active');
+        show();
+      };
+      r.start();
+      $('mic').classList.add('active');
+      status('Local dictation');
+    } catch {
+      if (turn !== epoch) return;
+      mic = null;
+      modal('dictation');
+    }
+  };
+
+  async function liveStart() {
+    if (!liveHost || session || connecting || running) return;
+    reset();
+    connecting = true;
+    channel = 'Live';
+    const turn = epoch;
+    $('lines').replaceChildren();
+    show();
+    status('Connecting');
+    setText('help', 'ElevenLabs uses the microphone. Use fictional details only.');
+
+    function finish() {
+      if (turn !== epoch) return;
+      session = null;
+      connecting = talking = false;
+      stopTimer();
+      show();
+      status('Live call ended');
+      setText('help', 'Live call ended. New call returns to local practice.');
+    }
+
+    try {
+      const { startLive } = await import('/live.js');
+      if (turn !== epoch) return;
+      const call = await startLive({
+        onLine: (who, text) => {
+          if (turn !== epoch) return;
+          if (who === 'user') desk.observe(text);
+          line(who, text);
+        },
+        onStatus: value => {
+          if (turn !== epoch) return;
+          talking = value === 'Speaking';
+          status(value);
+        },
+        onEnd: finish,
+        routeDesk: params => {
+          if (turn !== epoch) return { status: 'blocked' };
+          const result = desk.tool(params);
+          show();
+          return result;
+        }
+      });
+      if (turn !== epoch) return call.end();
+      session = call;
+      connecting = false;
+      startTimer();
+      show();
+    } catch {
+      if (turn !== epoch) return;
+      connecting = false;
+      session = null;
+      reset();
+      setText('help', 'Could not start live voice. Check microphone access, your server and agent setup. Local practice is available.');
+    }
+  }
+
+  $('live').onclick = async () => {
+    if (session) return session.end().catch(() => {});
+    modal(liveHost ? 'voice' : 'local');
+  };
+
+  window.addEventListener('pagehide', () => {
+    epoch++;
+    session?.end().catch(() => {});
+    mic?.abort();
+    cancelSpeech?.();
+    stopTimer();
+  });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    session = null;
+    connecting = false;
+    reset();
+  });
+
+  $('export').onclick = () => {
+    const s = desk.get();
+    const report = [
+      'RELAY   /   Private practice record', new Date().toISOString(),
+      'Channel: ' + channel, 'Simulated desk: ' + conditions[selected][0],
+      'Destination: ' + (D.topics[s.topic]?.office || 'Unresolved'),
+      'Outcome: ' + (s.outcome || 'Incomplete'), 'Events: ' + s.trace.join(' > '),
+      'Question: ' + (s.note || 'None'), 'No real transfer or appointment. No transcript included.',
+      '', 'What did the caller need?', '', 'What would you change before the next call?', ''
+    ].join('\r\n');
+    const url = URL.createObjectURL(new Blob([report], { type: 'text/plain' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Relay-test-' + Date.now() + '.txt';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+
+  // A decorative activity indicator. No access to microphone samples.
+  const canvas = $('wave'), ctx = canvas.getContext('2d');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let previous = -100, speed = 0;
+  function wave(ms) {
+    requestAnimationFrame(wave);
+    const active = playing || talking;
+    if (document.hidden || ms - previous < (reduced.matches ? 1000 : active ? 31 : 62)) return;
+    previous = ms;
+    const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const t = reduced.matches ? .5 : ms * .00075;
+    speed += ((active ? 1 : 0) - speed) * .2;
+    for (let j = 0; j < 40; j++) {
+      const r = j / 39, phi = r * 2.6 + Math.sin(t) * .4;
+      ctx.lineWidth = 1.1;
+      const g = ctx.createLinearGradient(0, 0, w, 0);
+      g.addColorStop(0, 'rgba(75,160,162,.08)');
+      g.addColorStop(.32, 'rgba(74,212,209,' + (.2 + r * .36) + ')');
+      g.addColorStop(.54, 'rgba(179,252,199,' + (.26 + .4 * r) + ')');
+      g.addColorStop(.78, 'rgba(228,194,122,' + (.25 - .12 * r) + ')');
+      g.addColorStop(1, 'rgba(135,231,183,.02)');
+      ctx.strokeStyle = g;
+      ctx.beginPath();
+      for (let i = 0; i <= 220; i++) {
+        const x = i / 220, p = x - .5, bell = Math.exp(-19 * p * p);
+        const a = (.19 + .81 * bell) * (.78 + .14 * speed * Math.sin(9 * t));
+        const y = .5 + a * (
+          .325 * Math.sin(x * 16 + phi + t * .58 + speed * .26 * Math.sin(6 * t)) +
+          .158 * Math.cos(x * 28 - phi * .81 - t * .27) + .115 * Math.sin(x * 8 + phi * 2 + t) +
+          speed * .068 * Math.cos(x * 43 + t * 7)
+        );
+        ctx.lineTo(x * w, h * y);
+      }
+      ctx.stroke();
+    }
+  }
+
+  reset();
+  requestAnimationFrame(wave);
+})();
+</script>
+</body></html>

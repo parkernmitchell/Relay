@@ -1,0 +1,18 @@
+{
+  "name": "relay-transition-desk",
+  "description": "A military transition desk simulator with an optional private ElevenLabs voice session.",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node test.mjs && node --test backend.test.mjs",
+    "build": "node build.mjs",
+    "setup": "node setup.mjs",
+    "start": "node serve.mjs"
+  },
+  "dependencies": {
+    "@elevenlabs/client": "1.40.1",
+    "esbuild": "0.28.1"
+  }
+}

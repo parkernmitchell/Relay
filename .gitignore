@@ -1,0 +1,12 @@
+.relay-local.json*
+.env
+.env.*
+.npmrc
+node_modules/
+*.pem
+*.key
+*.log
+Relay-test-*.txt
+coverage/
+.DS_Store
+Thumbs.db

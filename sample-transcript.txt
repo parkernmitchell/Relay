@@ -1,0 +1,17 @@
+Relay  /  Hi, I’m Relay, an AI demo for military transitions. Please leave out personal details. How can I help?
+
+Caller  /  I’m in the Army. My host company isn’t on the SkillBridge list and I need to start off cycle.
+
+Relay  /  Have you completed both initial counseling and the pre-separation briefing?
+
+Caller  /  Yes, I’ve done both.
+
+Relay  /  Ask the Army Career Skills Program Virtual Center for the individual internship packet and which approvals you need to start outside the normal cycle. A counselor is available in this demo. Would you like me to try a simulated transfer?
+
+Caller  /  Yes, please.
+
+Relay  /  The counselor in our demo just stepped away, so I stopped the transfer. Would you like a question you can use when you contact the office?
+
+Caller  /  Yes.
+
+Relay  /  Here’s what to ask. My host company isn’t listed on SkillBridge and my start date falls outside the normal cycle. What paperwork and approvals do I need for an individual internship? Nothing was sent.

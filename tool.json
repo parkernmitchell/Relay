@@ -1,0 +1,37 @@
+{
+  "type": "client",
+  "name": "routeDesk",
+  "description": "Use only after identifying a desk. Check before offering any simulated transfer. On explicit consent in the next turn only, transfer, note or decline for the same topic. Never simulate a successful result yourself. Only the function result establishes the outcome. No personal details.",
+  "expects_response": true,
+  "response_timeout_secs": 8,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "topic": {
+        "type": "string",
+        "description": "Exactly one of tap, army, service, employer, status. 'status' means an existing employer application only.",
+        "enum": [
+          "tap",
+          "army",
+          "service",
+          "employer",
+          "status"
+        ]
+      },
+      "action": {
+        "type": "string",
+        "description": "One action. check to request simulated availability, transfer after the caller accepts the offer, note to generate a local script after consent, decline to cancel.",
+        "enum": [
+          "check",
+          "transfer",
+          "note",
+          "decline"
+        ]
+      }
+    },
+    "required": [
+      "topic",
+      "action"
+    ]
+  }
+}
