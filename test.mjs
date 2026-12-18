@@ -476,6 +476,421 @@ test('Recognize stated IIC and PSB completion and distinguish a CSP briefing', (
   assert.equal(partial.get().topic, 'army');
 });
 
+for (const [label, line, unlisted, offCycle] of [
+  ['host found', 'The host is unlisted, actually it is listed.', false, true],
+  ['host removed', 'My host is listed, correction, not listed.', true, true],
+  ['new cohort', 'I can start on cycle. Sorry, I need an off-cycle start.', true, true],
+  ['regular timing', 'I need an off-cycle start. I meant on cycle.', true, false],
+  ['two corrections', 'My host is unlisted and my dates fit the cohort. Actually the host is listed and my dates do not match the cohort.', false, true],
+  ['repeated correction', 'Off cycle, no, on cycle, wait, off cycle after all.', true, true],
+  ['negated listing', 'My host is not unlisted.', false, true],
+  ['negated timing', 'I cannot start on cycle.', true, true],
+  ['negative date change', 'My dates match the cohort but now I can’t start within the normal cycle.', true, true],
+  ['no special start needed', 'I no longer need to start off cycle.', true, false],
+  ['listing uncertain', 'I’m not sure whether my host is listed.', null, true],
+  ['timing uncertain', 'I don’t know if I need an off-cycle start.', true, null],
+  ['uncertain alternatives', 'The host might be listed or unlisted and the start could be on cycle or off cycle.', null, null]
+]) {
+  test('Mid-sentence update: ' + label, () => {
+    const d = call('drop', scenarios[0].turns[0], 'Yes, both', 'Yes');
+    const reply = d.reply(line);
+    assert.deepEqual(snapshot(d), ['army', 'note', 'Transfer stopped']);
+    assert.equal(d.get().note, '');
+    assert.match(reply, /question/i);
+    d.reply('Yes');
+    assert.equal(d.get().note, globalThis.RelayDesk.questionFor('army', { unlisted, offCycle }));
+    if (unlisted === null) assert.match(d.get().note, /whether my host is listed/);
+    if (offCycle === null) assert.match(d.get().note, /whether my start date fits/);
+    assert.equal(d.get().trace.filter(e => e === 'Caller agreed').length, 1);
+  });
+}
+
+test('An initial correction cannot silently revive a removed issue', () => {
+  const d = call('away', 'Army internship. Both steps completed. My host isn’t listed, actually it is listed. I can start on cycle, correction, off cycle.', 'Yes');
+  assert.match(d.get().note, /outside the normal cycle/);
+  assert.doesNotMatch(d.get().note, /listed/);
+});
+
+test('Correction with an explicit stop always ends a pending offer', () => {
+  const d = call('open', scenarios[0].turns[0], 'Yes, both', 'My host is listed, actually unlisted. Stop the transfer.');
+  assert.deepEqual(snapshot(d), ['army', 'end', 'Declined']);
+  assert.equal(d.get().note, '');
+});
+
+test('A corrected live issue cancels the old offer and requires a new answer', () => {
+  const d = call('open', scenarios[0].turns[0], 'Yes, both');
+  d.observe('Yes');
+  d.observe('My host isn’t listed, actually it is listed, but I still need to start off cycle.');
+  assert.equal(invoke(d, 'army', 'transfer'), 'blocked');
+  d.setMode('away');
+  const checked = d.tool({topic:'army', action:'check'});
+  assert.match(checked.next_step, /off-cycle/);
+  assert.doesNotMatch(checked.next_step, /individual internship packet/);
+  assert.equal(invoke(d, 'army', 'note'), 'needs_confirmation');
+  d.observe('Yes');
+  assert.equal(invoke(d, 'army', 'note'), 'drafted');
+  assert.doesNotMatch(d.get().note, /listed/);
+});
+
+test('Uncertainty remains local to the fact the caller questioned', () => {
+  const d = call('away', 'Army internship. Both steps completed. I am unsure if my company is listed. My dates match the cohort.', 'Yes');
+  assert.equal(d.get().topic, 'army');
+  assert.match(d.get().note, /whether my host is listed/);
+  assert.doesNotMatch(d.get().note, /start date/);
+  const unclear = call('away', 'Army internship', 'I am unsure if both steps are completed. My host is listed.');
+  assert.equal(unclear.get().topic, 'tap');
+});
+
+test('The last clear statement resolves earlier uncertainty', () => {
+  const d = call('away', 'Army internship', 'Yes, both',
+    'My host might be listed or unlisted. Actually I checked and it is listed. I am not starting off cycle.', 'Yes');
+  assert.equal(d.get().note, topics.army.ask);
+});
+
+test('Short reversals refer to the immediately preceding detail only', () => {
+  for (const [line, expected] of [
+    ['My host isn’t listed on SkillBridge. Correction, it is.', {offCycle:true}],
+    ['My dates do not match the cohort but now they do.', {unlisted:true}],
+    ['I thought I needed to start off cycle but I don’t need to anymore.', {unlisted:true}],
+    ['My host isn’t listed but it is willing to participate.', {unlisted:true, offCycle:true}]
+  ]) {
+    const d = call('away', scenarios[0].turns[0], 'Yes, both', line, 'Yes');
+    assert.equal(d.get().note, globalThis.RelayDesk.questionFor('army', expected), line);
+  }
+});
+
+for (const [line, expected] of [
+  ['Army, not Navy', 'both'],
+  ['Navy, sorry, I meant Army', 'both'],
+  ['I am not a Marine, I am an Army soldier', 'both'],
+  ['Army, actually I am in the Air Force', 'service'],
+  ['I am not in the Army', 'service'],
+  ['I am a sailor, not a soldier', 'service'],
+  ['Not Navy', 'branch'],
+  ['Army or Navy', 'branch'],
+  ['Army and Marine Corps', 'branch']
+]) {
+  test('Resolve the service before asking for permission: ' + line, () => {
+    const d = call('open', 'I want an internship', line);
+    assert.equal(d.get().topic || d.get().state, expected);
+    assert.equal(d.get().note, '');
+    assert.ok(!d.get().trace.includes('Caller agreed'));
+  });
+}
+
+for (const line of [
+  'I missed the briefing.',
+  'I skipped my initial counseling.',
+  'I completed both, actually I skipped the PSB.',
+  'Yes, but I never attended the pre-separation briefing.',
+  'I still have to do IIC.',
+  'My pre-separation briefing is scheduled for next week.',
+  'I have only done the briefing.',
+  'I completed counseling but the PSB is still pending.',
+  'The briefing is incomplete. Can you repeat that?',
+  'I missed the briefing. What is the phone number?'
+]) {
+  test('A missing prerequisite cancels the old offer: ' + line, () => {
+    for (const mode of ['open', 'away']) {
+      const d = call(mode, scenarios[0].turns[0], 'Yes, both');
+      const reply = d.reply(line);
+      assert.deepEqual(snapshot(d), ['tap', mode === 'open' ? 'offer' : 'note',
+        mode === 'open' ? '' : 'No transfer attempted']);
+      assert.doesNotMatch(reply, /one eight hundred|Virtual Center/);
+      assert.equal(invoke(d, 'army', 'transfer'), 'blocked');
+      assert.equal(invoke(d, 'tap', mode === 'open' ? 'transfer' : 'note'), 'needs_confirmation');
+      d.reply('Correction, I finished both steps.');
+      assert.equal(d.get().topic, 'army');
+      d.reply(mode === 'open' ? 'Draft a question instead' : 'Yes');
+      assert.equal(d.get().note, expectedQuestion);
+    }
+  });
+}
+
+test('A later explicit completion can supersede an initial missed step', () => {
+  const d = call('away', 'Army internship', 'I missed the PSB. Correction, I completed both steps.');
+  assert.equal(d.get().topic, 'army');
+  assert.equal(d.get().note, '');
+});
+
+test('A service correction is processed before contact and repeat requests', () => {
+  for (const line of ['Actually Navy, what is the phone number?', 'I am a sailor. Repeat that.',
+    'I meant USMC. What do I do?', 'Air Force, am I eligible?']) {
+    const d = call('open', scenarios[0].turns[0], 'Yes, both');
+    const reply = d.reply(line);
+    assert.equal(d.get().topic, 'service', line);
+    assert.doesNotMatch(reply, /one eight hundred|Army|Virtual Center/);
+    assert.equal(invoke(d, 'army', 'transfer'), 'blocked');
+    assert.equal(invoke(d, 'service', 'transfer'), 'needs_confirmation');
+  }
+});
+
+test('Contradictory services discard an active offer until the caller clarifies', () => {
+  const d = call('open', 'Navy SkillBridge', 'Army or Navy');
+  assert.deepEqual(snapshot(d), [null, 'branch', '']);
+  assert.equal(invoke(d, 'service', 'transfer'), 'blocked');
+  d.reply('Yes');
+  assert.equal(d.get().topic, null);
+  d.reply('Army, not Navy');
+  assert.equal(d.get().state, 'both');
+  d.reply('Yes, both');
+  assert.equal(d.get().topic, 'army');
+  assert.equal(invoke(d, 'army', 'transfer'), 'needs_confirmation');
+});
+
+test('A service correction with an explicit refusal never opens another offer', () => {
+  const d = call('open', 'Army internship', 'Yes, both', 'Actually Navy, don’t transfer me.');
+  assert.equal(d.get().outcome, 'Declined');
+  assert.equal(d.get().state, 'end');
+});
+
+test('Mixed service names do not override an employer inquiry', () => {
+  const d = call('open', 'Our company wants to host Army and Navy interns.');
+  assert.equal(d.get().topic, 'employer');
+});
+
+test('A CSP briefing is separate from the pre-separation briefing', () => {
+  const d = call('open', 'Army internship', 'I completed both steps. I missed the CSP briefing.');
+  assert.equal(d.get().topic, 'army');
+});
+
+test('A corrected live service blocks a stale availability check and repeated yes', () => {
+  for (const line of ['I am a sailor', 'USMC', 'Actually I meant Navy', 'I am an airman']) {
+    const d = call('open', 'Army internship', 'Yes, both');
+    d.observe('Yes');
+    d.observe(line);
+    assert.equal(d.get().topic, null, line);
+    const stale = d.tool({topic:'army', action:'check'});
+    assert.equal(stale.status, 'blocked');
+    assert.equal(stale.office, undefined);
+    d.observe('Yes');
+    assert.equal(invoke(d, 'army', 'transfer'), 'blocked');
+    assert.equal(invoke(d, 'service', 'check'), 'available');
+    assert.equal(invoke(d, 'service', 'transfer'), 'needs_confirmation');
+  }
+});
+
+test('Live intake keeps both facts through an outstanding prerequisite and recheck', () => {
+  const d = call('away', scenarios[0].turns[0], 'Yes, both');
+  d.observe('I skipped my initial counseling.');
+  assert.equal(invoke(d, 'army', 'check'), 'blocked');
+  assert.equal(invoke(d, 'tap', 'check'), 'unavailable');
+  d.observe('Yes');
+  assert.equal(invoke(d, 'army', 'check'), 'blocked');
+  d.observe('I have now finished both steps.');
+  assert.equal(invoke(d, 'tap', 'note'), 'blocked');
+  assert.equal(invoke(d, 'army', 'check'), 'unavailable');
+  assert.equal(invoke(d, 'army', 'note'), 'needs_confirmation');
+  d.observe('Yes');
+  assert.equal(d.tool({topic:'army',action:'note'}).suggested_question, expectedQuestion);
+});
+
+for (const [topic, turns, expected] of [
+  ['tap', ['I need transition counseling'], /installation name/i],
+  ['army', [scenarios[0].turns[0], 'Yes, both'], /Virtual Center/],
+  ['service', ['Navy SkillBridge'], /Service Member/],
+  ['employer', ['We want to host a SkillBridge intern'], /Interested Employer/],
+  ['status', ['Our company already applied to host an intern'], /Status of an Existing Application/]
+]) {
+  test('Guidance only for ' + topic + ' never contacts a simulated desk', () => {
+    for (const mode of ['open','away','drop','offline']) {
+      const d = call(mode, 'Just the official link. ' + turns[0], ...turns.slice(1));
+      assert.deepEqual(snapshot(d), [topic, 'end', 'Guidance only']);
+      assert.deepEqual(d.get().trace, ['Destination matched', 'Official guidance shown']);
+      assert.equal(d.get().note, '');
+      assert.equal(d.get().checked, false);
+      assert.match(topics[topic].hint, expected);
+      assert.equal(invoke(d, topic, 'transfer'), 'blocked');
+      assert.equal(invoke(d, topic, 'note'), 'blocked');
+    }
+  });
+}
+
+test('A caller can end an offer or a fallback with a link and no draft', () => {
+  for (const mode of ['open','away','drop']) {
+    const d = call(mode, tap);
+    if (mode === 'drop') d.reply('Yes');
+    const before = d.get().trace;
+    assert.ok(globalThis.RelayDesk.choices(d.get()).includes('Just the official link'));
+    const answer = d.reply('Just the official link');
+    assert.match(answer, /nothing was sent/i);
+    assert.deepEqual(snapshot(d), ['tap','end','Guidance only']);
+    assert.deepEqual(d.get().trace, [...before, 'Official guidance shown']);
+    d.reply('Yes');
+    assert.equal(d.get().note, '');
+    assert.equal(d.get().checked, false);
+  }
+});
+
+test('Correct service before presenting an official link', () => {
+  const d = call('open', 'Army internship', 'Yes, both', 'Actually Navy. Just show me the link.');
+  assert.deepEqual(snapshot(d), ['service', 'end', 'Guidance only']);
+  assert.doesNotMatch(d.get().nextStep, /Army/);
+});
+
+test('A link-only request survives the role and service questions', () => {
+  const d = call('open', 'SkillBridge link only', 'For myself', 'Army', 'Not yet');
+  assert.deepEqual(snapshot(d), ['tap', 'end', 'Guidance only']);
+  assert.ok(!d.get().trace.includes('Desk available'));
+});
+
+test('An explicit stop still takes priority over a link request', () => {
+  const d = call('open', tap, 'Stop, just the official link');
+  assert.deepEqual(snapshot(d), ['tap','end','Declined']);
+});
+
+test('Live request for guidance consumes assent and blocks repeated action requests', () => {
+  const d = create('open');
+  d.observe('Navy SkillBridge');
+  assert.equal(invoke(d, 'service', 'check'), 'available');
+  d.observe('Yes');
+  d.observe('Just the official link');
+  assert.equal(invoke(d, 'service', 'transfer'), 'blocked');
+  d.observe('Yes');
+  assert.equal(invoke(d, 'service', 'note'), 'blocked');
+  assert.equal(invoke(d, 'service', 'check'), 'blocked');
+  assert.equal(d.get().outcome, 'Guidance only');
+  assert.equal(d.get().note, '');
+});
+
+test('A live guidance-only check returns approved navigation, never a simulated connection', () => {
+  const d = create('open');
+  d.observe('Navy SkillBridge, just the link please');
+  const result = d.tool({topic:'service', action:'check'});
+  assert.equal(result.status, 'guidance_only');
+  assert.equal(result.connected, false);
+  assert.equal(result.official_url, topics.service.url);
+  assert.match(result.reply, /Service Member/);
+  assert.equal(invoke(d, 'service', 'transfer'), 'blocked');
+});
+
+test('closing a live desk expires the offer without inventing a draft or transfer', () => {
+  for (const mode of ['open','away','drop']) {
+    const d = call(mode, scenarios[0].turns[0], 'Yes, both');
+    if (mode === 'drop') d.reply('Yes');
+    d.observe('Yes');
+    assert.equal(d.draftLocally(), false);
+    d.endSession();
+    const before = d.get();
+    assert.equal(before.state, 'end');
+    assert.equal(before.checked, false);
+    assert.equal(before.canDraftLocally, true);
+    assert.equal(before.note, '');
+    assert.equal(before.outcome, mode === 'drop' ? 'Transfer stopped' : 'Session ended');
+    d.observe('Please transfer me');
+    d.endSession();
+    for (const action of ['check','transfer','note','decline']) {
+      assert.equal(invoke(d, 'army', action), 'blocked');
+    }
+    assert.deepEqual(d.get(), before);
+    assert.equal(d.draftLocally(), true);
+    assert.equal(d.get().note, expectedQuestion);
+    assert.equal(d.get().canDraftLocally, false);
+    assert.equal(d.draftLocally(), false);
+    assert.equal(d.get().trace.filter(e => e === 'Question prepared locally').length, 1);
+    assert.ok(!d.get().trace.includes('Pickup confirmed'));
+  }
+});
+
+test('a closed desk never creates another offer after refusal, guidance or completion', () => {
+  for (const d of [
+    create(), call('open', tap, 'No thanks'), call('away', tap, 'No thanks'),
+    call('open', tap, 'Just the official link'), call('open', tap, 'Yes'),
+    call('away', tap, 'Yes'), call('offline', tap)
+  ]) {
+    const before = d.get();
+    d.endSession();
+    assert.equal(d.get().canDraftLocally, false);
+    assert.equal(d.draftLocally(), false);
+    assert.equal(invoke(d, 'service', 'check'), 'blocked');
+    assert.equal(d.get().note, before.note);
+    if (before.state === 'end') assert.equal(d.get().outcome, before.outcome);
+  }
+});
+
+test('an unresolved live correction cannot recover the wrong office', () => {
+  const d = call('open', 'Army internship', 'Yes, both');
+  d.observe('Actually Navy');
+  d.endSession();
+  assert.equal(d.get().topic, null);
+  assert.equal(d.draftLocally(), false);
+  assert.equal(d.get().note, '');
+});
+
+const privateCorrection = 'Actually I meant Navy. Fictional Indigo, indigo@example.invalid';
+for (const mode of ['open','away']) {
+  test('A redacted correction retires the local ' + mode + ' offer until a clean restatement', () => {
+    const d = call(mode, scenarios[0].turns[0], 'Yes, both');
+    assert.match(d.reply(privateCorrection), /personal/i);
+    assert.equal(d.get().topic, null);
+    assert.equal(d.get().note, '');
+    assert.doesNotMatch(JSON.stringify(d.get()), /Indigo|invalid|Army|Navy/);
+    d.reply('Yes');
+    assert.equal(d.get().topic, null);
+    assert.equal(invoke(d, 'army','check'), 'blocked');
+    assert.equal(invoke(d, 'army','transfer'), 'blocked');
+    assert.equal(invoke(d, 'army','note'), 'blocked');
+    d.reply('Navy SkillBridge');
+    assert.equal(d.get().topic,'service');
+    assert.equal(invoke(d,'service',mode === 'open' ? 'transfer' : 'note'),'needs_confirmation');
+  });
+  test('A redacted refusal and changed office remove stale instructions at the ' + mode + ' desk', () => {
+    const d = call(mode, scenarios[0].turns[0], 'Yes, both');
+    const response = d.reply('No, I meant Navy. My name is Fictional Indigo.');
+    assert.match(response, /stopped.*personal details/i);
+    assert.doesNotMatch(response, /Indigo|Navy|Army|\?/);
+    assert.deepEqual(snapshot(d), [null,'end','Declined']);
+    assert.equal(d.get().nextStep,'');
+    d.endSession();
+    assert.equal(d.draftLocally(), false);
+  });
+}
+
+for (const [text, topic, state = 'offer'] of [
+  ['Actually I am the employer. We have not submitted an application yet.', 'employer'],
+  ['Actually we have not applied to host yet.', 'employer'],
+  ['Actually I represent the host company. We already applied.', 'status'],
+  ['Actually we applied last week.', 'status'],
+  ['Actually our organization submitted a SkillBridge application.', 'status'],
+  ['Actually, I am the employer.', null, 'company'],
+  ['Actually, I represent an employer hosting a Navy intern.', 'employer'],
+  ['We are an employer. We have not submitted yet. Just the official link.', 'employer', 'end']
+]) {
+  test('Local participant to employer correction — ' + text, () => {
+    const d = call('open', scenarios[0].turns[0], 'Yes, both', text);
+    assert.deepEqual(snapshot(d),[topic,state,state === 'end' ? 'Guidance only' : '']);
+    assert.equal(invoke(d,'army','transfer'),'blocked');
+    assert.doesNotMatch(d.get().nextStep, /Army|off-cycle|packet/);
+    if (state === 'offer') {
+      assert.equal(invoke(d,topic,'transfer'),'needs_confirmation');
+      d.reply('Draft a question instead');
+      assert.equal(d.get().note, topics[topic].ask);
+    }
+  });
+}
+
+for (const text of ['I’m looking for my own internship, not hosting.', 'Actually my employer wants to host me.', 'I am the applicant for the internship, not the company.', 'I’m the service member, not a host.']) {
+  test('Local employer to participant correction — ' + text, () => {
+    const d = call('open', 'Our company already applied to host an intern.', text);
+    assert.deepEqual(snapshot(d), [null,'branch','']);
+    d.reply('Army');
+    assert.equal(d.get().state,'both');
+    d.reply('Yes, both');
+    assert.equal(invoke(d,'army','transfer'),'needs_confirmation');
+    d.reply('Draft a question instead');
+    assert.equal(d.get().note, topics.army.ask);
+  });
+}
+
+test('the employer can correct an application status in either direction', () => {
+  const d = call('open', 'We want to host an intern.', 'Actually we applied.', 'Correction, we haven’t submitted yet.');
+  assert.equal(d.get().topic,'employer');
+  assert.equal(invoke(d,'employer','transfer'),'needs_confirmation');
+  d.reply('We already submitted.');
+  assert.equal(d.get().topic,'status');
+  assert.equal(invoke(d,'status','transfer'),'needs_confirmation');
+});
+
 let failed=0;
 for (const [name,run] of cases) {
   try { run(); } catch(e) { failed++; console.error('FAIL '+name+' — '+e.message); }

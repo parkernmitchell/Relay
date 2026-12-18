@@ -7,6 +7,7 @@ node_modules/
 *.key
 *.log
 Relay-test-*.txt
+Relay-next-steps-*.txt
 coverage/
 .DS_Store
 Thumbs.db

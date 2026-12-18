@@ -10,11 +10,11 @@ const name = 'Relay | Transition desk (private demo)';
 const stateFile = '.relay-local.json';
 const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(id);
 
-export async function request(endpoint, method = 'GET', data) {
+export async function request(endpoint, method = 'GET', data, signal = AbortSignal.timeout(20000)) {
   const key = process.env.ELEVENLABS_API_KEY?.trim();
   if (!key) throw Error('Set ELEVENLABS_API_KEY in the local server environment first.');
   const response = await fetch('https://api.elevenlabs.io/v1/convai/' + endpoint, {
-    method, redirect: 'error', signal: AbortSignal.timeout(20000),
+    method, redirect: 'error', signal,
     headers: { 'xi-api-key': key, 'Content-Type': 'application/json' },
     body: data === undefined ? undefined : JSON.stringify(data)
   });
@@ -44,10 +44,25 @@ async function save(local) {
   await rename(path(tmp), path(stateFile));
 }
 
-// Check the remote configuration on every connection. A saved ID alone
-// cannot tell us whether someone changed the agent in the dashboard.
-export async function verifiedAgentId({ api = request, load = state } = {}) {
-  const local = await load();
+const clientEvents = ['audio', 'interruption', 'ping', 'user_transcript', 'agent_response', 'client_tool_call'];
+const normalize = value => typeof value === 'string' ? value.replaceAll('\r\n', '\n').trim() : '';
+const sameValues = (values, expected) => Array.isArray(values) &&
+  values.length === expected.length && expected.every(value => values.includes(value));
+
+async function definitions(load) {
+  const [prompt, opening, raw, local] = await Promise.all([
+    read('prompt.txt'), read('opening.txt'), read('tool.json'), load()
+  ]);
+  const tool = JSON.parse(raw);
+  if (!prompt || !opening || tool.name !== 'routeDesk' || tool.type !== 'client' || tool.expects_response !== true) {
+    throw Error('Check prompt.txt, opening.txt and tool.json. Relay needs the blocking routeDesk client tool.');
+  }
+  return { prompt, opening, tool, local };
+}
+
+// Check permissions before any update. Only setup may migrate a known older
+// prompt. Signing always requires the currently installed instructions.
+async function checkAgent(api, { local, prompt, opening }, updating) {
   if (!validId(local.agentId) || !validId(local.toolId)) throw Error('Run npm run setup first.');
   const agent = await api('agents/' + local.agentId);
   const settings = agent?.platform_settings;
@@ -68,26 +83,57 @@ export async function verifiedAgentId({ api = request, load = state } = {}) {
       settings.call_limits.bursting_enabled !== false) {
     throw Error('Check the three-minute cap, single-call limit and disabled bursting in ElevenLabs.');
   }
-  return local.agentId;
+  const { agent: voice, conversation } = agent.conversation_config;
+  if (voice.language !== 'en' || !Array.isArray(conversation.client_events) ||
+      !clientEvents.every(event => conversation.client_events.includes(event))) {
+    throw Error('Check the private agent language and conversation events.');
+  }
+  if (normalize(voice.prompt.prompt) !== normalize(prompt) || normalize(voice.first_message) !== normalize(opening)) {
+    const previous = agentConfig(voice.prompt.prompt, voice.first_message, local.toolId);
+    if (!updating || digest(previous) !== local.agentHash) {
+      throw Error('The private agent instructions differ. Review the dashboard and local files before setup.');
+    }
+  }
+  return seconds;
+}
+
+async function checkTool(api, { local, tool }, updating = false) {
+  const current = await api('tools/' + local.toolId);
+  const config = current?.tool_config;
+  const schema = config?.parameters;
+  // Only migrate an exact prior local definition. Unknown dashboard changes
+  // need review, even if the ID and display name still match.
+  const previous = updating && config && digest(config) === local.toolHash;
+  const fields = Object.keys(tool.parameters.properties);
+  if (current?.id !== local.toolId || config?.type !== 'client' || config.name !== tool.name ||
+      config.expects_response !== true || config.response_timeout_secs !== tool.response_timeout_secs ||
+      (config.execution_mode !== undefined && config.execution_mode !== 'immediate') ||
+      (config.interruption_mode !== undefined && config.interruption_mode !== 'allow') ||
+      (!previous && normalize(config.description) !== normalize(tool.description)) ||
+      schema?.type !== 'object' || !sameValues(schema.required, tool.parameters.required) ||
+      !sameValues(Object.keys(schema.properties || {}), fields) ||
+      !fields.every(field => {
+        const actual = schema.properties[field], expected = tool.parameters.properties[field];
+        return actual?.type === expected.type && sameValues(actual.enum, expected.enum) &&
+          (previous || normalize(actual.description) === normalize(expected.description));
+      })) {
+    throw Error('The saved routeDesk tool differs. Review the private client tool and tool.json.');
+  }
+}
+
+export async function verifiedAgentId({ api = request, load = state } = {}) {
+  const files = await definitions(load);
+  await checkAgent(api, files, false);
+  await checkTool(api, files);
+  return files.local.agentId;
 }
 
 export async function setup({ api = request, load = state, persist = save } = {}) {
-  const [prompt, opening, raw, local] = await Promise.all([
-    read('prompt.txt'), read('opening.txt'), read('tool.json'), load()
-  ]);
-  const tool = JSON.parse(raw);
-  if (!prompt || !opening || tool.name !== 'routeDesk' || tool.type !== 'client' || tool.expects_response !== true) {
-    throw Error('Check prompt.txt, opening.txt and tool.json. Relay needs the blocking routeDesk client tool.');
-  }
+  const files = await definitions(load);
+  const { prompt, opening, tool, local } = files;
   const toolHash = digest(tool);
-  const verify = () => verifiedAgentId({ api, load: async () => local });
-  if (local.agentId) await verify();
-  if (local.toolId) {
-    const current = await api('tools/' + local.toolId);
-    if (current.tool_config?.name !== 'routeDesk' || current.tool_config.type !== 'client') {
-      throw Error('The saved tool differs from routeDesk. Check the workspace before updating.');
-    }
-  }
+  const seconds = local.agentId ? await checkAgent(api, files, true) : 180;
+  if (local.toolId) await checkTool(api, files, true);
   if (!local.toolId || local.toolHash !== toolHash) {
     const result = local.toolId
       ? await api('tools/' + local.toolId, 'PATCH', { tool_config: tool })
@@ -98,24 +144,12 @@ export async function setup({ api = request, load = state, persist = save } = {}
     local.toolId = result.id;
     local.toolHash = toolHash;
     await persist(local); // A retry after an agent error reuses the tool.
+    await checkTool(api, files);
   }
-  const config = {
-    name,
-    conversation_config: {
-      agent: { first_message: opening, language: 'en', prompt: { prompt, tool_ids: [local.toolId] } },
-      conversation: {
-        max_duration_seconds: 180,
-        client_events: ['audio', 'interruption', 'ping', 'user_transcript', 'agent_response', 'client_tool_call']
-      }
-    },
-    platform_settings: {
-      auth: { enable_auth: true },
-      privacy: { record_voice: false, retention_days: 1, delete_transcript_and_pii: true, delete_audio: true },
-      call_limits: { agent_concurrency_limit: 1, bursting_enabled: false },
-      queueing_config: { enabled: false }
-    }
-  };
+  const config = agentConfig(prompt, opening, local.toolId);
+  // Hash the local template independently of a stricter dashboard cap.
   const agentHash = digest(config);
+  config.conversation_config.conversation.max_duration_seconds = seconds;
   if (local.agentHash !== agentHash || !local.agentId) {
     const result = local.agentId
       ? await api('agents/' + local.agentId, 'PATCH', config)
@@ -126,9 +160,28 @@ export async function setup({ api = request, load = state, persist = save } = {}
     local.agentId = result.agent_id;
     local.agentHash = agentHash;
     await persist(local);
-    await verify();
+    await checkAgent(api, files, false);
   }
   return local.agentId;
+}
+
+function agentConfig(prompt, opening, toolId) {
+  return {
+    name,
+    conversation_config: {
+      agent: { first_message: opening, language: 'en', prompt: { prompt, tool_ids: [toolId] } },
+      conversation: {
+        max_duration_seconds: 180,
+        client_events: [...clientEvents]
+      }
+    },
+    platform_settings: {
+      auth: { enable_auth: true },
+      privacy: { record_voice: false, retention_days: 1, delete_transcript_and_pii: true, delete_audio: true },
+      call_limits: { agent_concurrency_limit: 1, bursting_enabled: false },
+      queueing_config: { enabled: false }
+    }
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

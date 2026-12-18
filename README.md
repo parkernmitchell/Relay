@@ -20,7 +20,7 @@ One design decision in [ElevenLabs’ work with Ukraine’s State Employment Ser
 
 The first version identified the right office. When the handoff failed, it drafted a question about the unlisted employer and dropped the off-cycle start. A routing score would have counted that as a success.
 
-I used Codex to build and refine Relay. The revised prompt keeps the caller’s timing and employer details together. The local simulator tracks each detail separately so a correction to one leaves the other intact. The screenshot above shows the result. [The regression test](test.mjs) replays the same three caller messages.
+I used Codex to build and refine Relay. The revised prompt keeps the caller’s timing and employer details together. The local simulator tracks each detail separately so a correction to one leaves the other intact. The screenshot above shows the dashboard version of that result. [The regression test](test.mjs) replays the same three caller messages.
 
 ## Try the local demo
 
@@ -28,6 +28,10 @@ I used Codex to build and refine Relay. The revised prompt keeps the caller’s 
 2. Click **Compare all four outcomes**. Select **Steps away** to see the transcript and draft. **Play sample call** walks through the same scenario one turn at a time.
 3. Choose **Available** in the comparison. This time the simulated counselor picks up after the caller agrees.
 4. Select **An unlisted host**, confirm both steps, then select **Draft a question instead**. The routing log should show a declined transfer and a prepared question. **Copy question** copies just the wording a caller could take to a counselor.
+
+**Try a correction.** Start **An unlisted host** again. Select **Yes, both**, then type “Actually, my host is listed now.” Choose **Draft a question instead**. The question should still mention the off-cycle start and omit the old claim about the host. For directions without a draft or transfer, choose **Just the official link** at the offer.
+
+**Take the next step with you.** Select **Save next steps** on a completed result for the office, instructions, any prepared question and the official source. If the file never appears, select **Show text** or **Copy next steps**. For a test record that includes the simulated routing events, use **Save test note** at the bottom of the page. Neither file includes the transcript.
 
 The desk also supports general transition counseling, non-Army SkillBridge inquiries, prospective hosts and existing employer applications. **Sources** includes a TAP office finder and guidance for checking the DIB designation on a specific opportunity.
 
@@ -76,7 +80,7 @@ I’d compare the share of callers who call again about the same issue within se
 | [app.js](app.js) · [screen.html](screen.html) | Display the call, local playback and routing log. |
 | [prompt.txt](prompt.txt) · [tool.json](tool.json) | Define the optional client-tool version of the agent. |
 | [setup.mjs](setup.mjs) · [serve.mjs](serve.mjs) · [live.js](live.js) | Configure a separate private agent and start signed browser sessions. |
-| [comparison.js](comparison.js) | Replay an identical request across four desks and export a note without caller input. |
-| [Automated checks](TESTING.md#reproduce-the-automated-checks) | Run 120 offline checks covering routing, session handling, the comparison and the portable controls. |
+| [comparison.js](comparison.js) | Compare the same request across four desks and prepare filtered caller instructions and test notes. |
+| [Automated checks](TESTING.md#reproduce-the-automated-checks) | Check routing, consent, private session startup, exports and the portable controls offline. |
 
 **Independent prototype by Parker Mitchell.** Relay has no connection to government systems, phone lines or personal records. It cannot determine eligibility, send a message or schedule an appointment. Use fictional details only. Verify current guidance with [Army CSP](https://home.army.mil/imcom/customers/career-skills-program/soldier), [SkillBridge](https://www.skillbridge.mil/contacts) or [Military OneSource](https://www.militaryonesource.mil/benefits/transition-assistance-program/).

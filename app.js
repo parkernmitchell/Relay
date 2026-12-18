@@ -38,14 +38,21 @@
   const help = 'Use fictional details. No calls, bookings or messages leave the practice desk.';
   const liveHost = location.hostname === '127.0.0.1' && location.protocol === 'http:' && location.pathname === '/';
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  const setText = (id, text) => { $(id).textContent = text; };
+  const setText = (id, text) => {
+    const el = $(id);
+    if (el.textContent !== text) el.textContent = text;
+  };
   const status = text => setText('state', text);
 
   let selected = 'drop', desk = D.create(selected);
   let epoch = 0, running = false, muted = false, playing = false;
   let timer = null, startTime = null, mic = null;
   let session = null, connecting = false, talking = false, channel = 'Practice';
-  let liveController = null, ending = false, sampleTurn = 0, awaitingReply = false;
+  let hiddenEnd = false, liveController = null, ending = false, sampleTurn = 0, awaitingReply = false;
+  let editVersion = 0, excludedChanges = false;
+  const liveHelp = 'Microphone live. Switching tabs or apps ends voice. Use fictional details only.';
+  const pendingHelp = 'Send or clear your reply. Transfers and drafts are paused. The microphone is still live.';
+  const hasEdit = () => Boolean($('caller').value.trim());
 
   function startTimer() {
     if (timer || startTime) return;
@@ -75,6 +82,7 @@
   }
 
   function stageNote() {
+    if (ending) return 'Ending voice. Check that the microphone turns off.';
     if (session || connecting) return 'Private ElevenLabs session · Simulated desks only';
     if (channel === 'Live') return 'Live session ended. Choose New call to practice locally.';
     if (muted) return 'Local speech muted. Follow the transcript below.';
@@ -89,7 +97,7 @@
     const voice = (caller && voices[1]) || voices[0];
     const duration = Math.max(1100, Math.min(8000, text.length * 42));
     const pause = () => sample ? wait(duration) : Promise.resolve();
-    if (muted || !voice || speechFailed) return pause();
+    if (document.hidden || muted || !voice || speechFailed) return pause();
 
     const completed = await new Promise(resolve => {
       let utterance, timeout, done = false;
@@ -111,7 +119,7 @@
         if (!utterance.voice?.localService) return finish(false);
         utterance.lang = voice.lang;
         utterance.rate = caller ? 0.95 : 1;
-        utterance.onstart = () => { playing = true; };
+        utterance.onstart = () => { if (!done) playing = true; };
         utterance.onend = () => finish(true);
         utterance.onerror = () => finish(false);
         cancelSpeech = () => finish(true, true);
@@ -136,7 +144,13 @@
     label.className = 'speaker';
     label.textContent = who === 'agent' ? 'Relay' : running ? 'Caller' : 'You';
     const body = document.createElement('p');
-    body.textContent = who === 'user' ? D.safeUser(text) : text;
+    // An agent can reflect a contact detail in its own transcript line.
+    // Keep the approved center number readable when it is the only match.
+    if (who === 'user') body.textContent = D.safeUser(text);
+    else if (text === D.say.number) body.textContent = 'Army CSP Virtual Center · ' + D.references.cspPhone;
+    else if (channel === 'Live' && D.pii(text.replaceAll(D.references.cspPhone, ''))) {
+      body.textContent = '[Personal details omitted]';
+    } else body.textContent = text;
     item.append(label, body);
     $('lines').append(item);
     $('lines').scrollTop = $('lines').scrollHeight;
@@ -153,25 +167,52 @@
       button.className = 'chip';
       button.textContent = text;
       button.onclick = () => {
+        // Ignore stale taps after a correction or a change of destination.
+        if (mic || $('caller').value.trim() || button.parentNode !== $('answers')) return;
         if (text === 'New call') reset();
         else interact(text);
-        if (!button.isConnected) ($('answers').firstElementChild || $('caller')).focus({preventScroll:true});
+        if (!button.isConnected && $('handoff').hidden) ($('answers').firstElementChild || $('caller')).focus({preventScroll:true});
       };
       $('answers').append(button);
     }
   }
 
+  let activeDownload = null, copyAttempt = 0;
+
+  function preview(prefix, text) {
+    setText(prefix + 'Text', text);
+    $(prefix + 'Text').hidden = !text;
+    setText(prefix + 'Preview', text ? 'Hide text' : 'Show text');
+    $(prefix + 'Preview').setAttribute('aria-expanded', String(Boolean(text)));
+  }
+
+  function clearDownloads() {
+    activeDownload = null;
+    copyAttempt++;
+    setText('copied', '');
+    for (const prefix of ['save', 'export']) {
+      setText(prefix + 'Status', '');
+      $(prefix + 'Recovery').hidden = true;
+      preview(prefix, '');
+    }
+  }
+
   function displayRoute(s) {
+    // Keep selectable text through unrelated updates such as toggling sound.
+    if (activeDownload && !isCurrentDownload(activeDownload)) clearDownloads();
     const topic = D.topics[s.topic];
-    const pending = s.state === 'start' ? 'Waiting for a question' : 'Clarifying the request';
+    const pending = s.state === 'end' ? 'No office selected' :
+      s.state === 'start' ? 'Waiting for a question' : 'Clarifying the request';
     setText('route', topic?.office || pending);
     let tip = '';
-    if (!topic) tip = s.state === 'start'
+    if (!topic && s.state === 'end') tip = 'Open Sources or select New call to start over.';
+    else if (s.state === 'restate') tip = D.say.privacy;
+    else if (!topic) tip = s.state === 'start'
       ? 'Choose a caller below or type a question to begin.'
       : 'No transfer until the right desk is identified.';
     else if (s.state === 'offer') tip = 'Waiting for permission to try a transfer.';
     else if (s.state === 'note') tip = 'A question can be prepared without sharing contact details.';
-    else tip = topic.step;
+    else tip = s.nextStep || topic.step;
     setText('tip', tip);
     $('tip').hidden = !tip;
     $('trace').replaceChildren();
@@ -187,12 +228,38 @@
     $('result').hidden = !s.outcome;
     setText('result', s.outcome);
     $('result').className = /unavailable|stopped|attempted/.test(s.outcome) ? 'warn' : '';
-    if ($('take').textContent !== s.note) setText('copied', '');
-    $('copy').hidden = $('take').hidden = !s.note;
-    setText('take', s.note);
-    $('next').hidden = !topic;
-    if (topic) $('next').href = topic.url;
-    else $('next').removeAttribute('href');
+    // Put the result next to the conversation, ahead of the simulator controls.
+    // A pending draft offer has no copyable question yet.
+    const done = Boolean(topic && s.state === 'end');
+    $('handoff').hidden = $('saveSteps').hidden = !done;
+    setText('handoffOffice', done ? topic.office : '');
+    setText('handoffTitle', !done ? '' : s.note ? 'Your question' : 'Your next step');
+    $('handoffStep').hidden = !done || Boolean(s.note);
+    setText('handoffStep', done && !s.note ? tip : '');
+    setText('onPage', done ? topic.hint : '');
+    setText('guidance', done ? topic.source + ' ↗' : '');
+    const question = done ? s.note : '';
+    if ($('take').textContent !== question) {
+      copyAttempt++;
+      setText('copied', '');
+      setText('take', question);
+    }
+    $('copy').hidden = $('take').hidden = !question;
+    $('localDraft').hidden = !s.canDraftLocally;
+    $('next').hidden = !topic || done;
+    for (const id of ['next', 'guidance']) {
+      if (topic && id === (done ? 'guidance' : 'next')) $(id).href = topic.url;
+      else $(id).removeAttribute('href');
+    }
+  }
+
+  // Only move focus after a local action. Live callbacks and status updates
+  // must not interrupt typing or repeatedly pull the page back to the result.
+  function revealResult() {
+    if ($('handoff').hidden || channel !== 'Practice') return false;
+    $('handoffTitle').focus({preventScroll:true});
+    $('handoff').scrollIntoView({block:'nearest'});
+    return true;
   }
 
   function show() {
@@ -204,8 +271,9 @@
       el.setAttribute('aria-pressed', String(el.dataset.condition === selected)));
     setText('condition', conditions[selected][1]);
     displayRoute(s);
+    $('say').hidden = finished || (channel === 'Live' && !inCall);
     $('send').disabled = $('caller').disabled = locked;
-    $('caller').placeholder = finished ? 'Select New call to start again' : 'Type your reply or use dictation';
+    $('caller').placeholder = finished ? 'Select New call to start again' : 'Type a reply';
     $('mic').disabled = locked || inCall;
     $('play').disabled = inCall;
     $('skip').hidden = !running;
@@ -224,27 +292,33 @@
     document.querySelectorAll('#cards button').forEach(b => { b.disabled = inCall || running; });
     setText('mode', (channel === 'Live' ? 'ElevenLabs' : 'Local demo') + ' · Simulated transfers');
     setText('stageNote', stageNote());
-    if (!running && channel === 'Practice' && !mic) {
-      const ready = s.state === 'start' && !startTime;
-      status(s.state === 'end' ? 'Practice complete' : ready ? 'Ready to practice' : 'Local practice');
-    }
+    practiceStatus();
     choices(s);
+    updatePracticeInput();
+  }
+
+  function practiceStatus() {
+    if (running || channel !== 'Practice' || mic) return;
+    const { state } = desk.get();
+    const ready = state === 'start' && !startTime;
+    status(cancelSpeech ? 'Relay speaking' : state === 'end' ? 'Practice complete' :
+      ready ? 'Ready to practice' : 'Local practice');
   }
 
   // Epochs invalidate pending callbacks from a previous call or sample.
   function reset() {
     if (session || connecting) return;
     epoch++;
-    running = ending = awaitingReply = false;
+    clearDownloads();
+    running = ending = hiddenEnd = awaitingReply = false;
     sampleTurn = 0;
     stopTimer();
     startTime = null;
     channel = 'Practice';
+    excludedChanges = false;
     cancelSpeech?.();
     speechFailed = false;
-    mic?.abort();
-    mic = null;
-    $('mic').classList.remove('active');
+    endDictation();
     talking = false;
     desk = D.create(selected);
     setText('clock', '00:00');
@@ -258,20 +332,41 @@
   async function interact(text) {
     if (!text.trim() || running || connecting || ending) return;
     if (session) {
-      if (D.pii(text)) return setText('help', 'Remove personal details before sending.');
-      try { await session.send(text); }
-      catch { setText('help', 'Could not send. End the call and check your connection.'); }
+      desk.revokeConsent();
+      if (D.pii(text)) {
+        // Apply a stop or invalidate a mixed correction locally. Never
+        // submit the rejected text to the SDK or put it in the transcript.
+        desk.observe(text);
+        show();
+        return setText('help', desk.get().outcome === 'Declined'
+          ? 'Stopped on this device. Your reply was not sent. Leave out personal details.'
+          : 'Reply not sent. Leave out personal details and restate your request.');
+      }
+      const current = session;
+      const submitted = ++editVersion;
+      clearDownloads();
+      setText('help', liveHelp);
+      try {
+        const result = await current.send(text);
+        if (result !== 'superseded' || session !== current || ending || desk.get().state === 'end') return;
+        desk.discardPendingOffer();
+        show();
+        if (submitted === editVersion) {
+          setText('help', 'Replies overlapped. Confirm the office and your request again before continuing.');
+        }
+      } catch {
+        if (session !== current || ending || submitted !== editVersion) return;
+        if (!$('caller').value) $('caller').value = text;
+        setText('help', 'Reply not confirmed. Check the text before trying again or end the call.');
+      }
       return;
     }
     if (desk.get().state === 'end') {
       setText('help', 'This call is complete. Select New call to start again.');
       return;
     }
-    if (mic) {
-      mic.abort();
-      mic = null;
-      $('mic').classList.remove('active');
-    }
+    endDictation();
+    setText('help', help);
     cancelSpeech?.();
     const turn = ++epoch;
     startTimer();
@@ -279,11 +374,14 @@
     const answer = desk.reply(text);
     line('agent', answer);
     show();
-    if (desk.get().state === 'end') stopTimer();
+    if (desk.get().state === 'end') {
+      stopTimer();
+      revealResult();
+    }
     if (!muted && !speechFailed && localVoices().length) {
       status('Relay speaking');
       await speak(answer);
-      if (turn === epoch) show();
+      if (turn === epoch) practiceStatus();
     }
   }
 
@@ -318,6 +416,7 @@
     running = false;
     stopTimer();
     show();
+    if (document.activeElement === $('play')) revealResult();
   }
 
   $('play').onclick = sample;
@@ -337,7 +436,7 @@
     running = false;
     stopTimer();
     show();
-    $('lines').focus({preventScroll:true});
+    if (!revealResult()) $('lines').focus({preventScroll:true});
   }
   $('skip').onclick = finishSample;
   $('reset').onclick = reset;
@@ -384,6 +483,7 @@
   }
 
   const dialog = $('modal');
+  let voiceConfirmation = null;
   const pages = {
     guide: ['Test the handoff',
       '<p>This is an independent simulation. The people, availability and transfers are fictional. Use made-up questions only.</p>' +
@@ -391,16 +491,17 @@
       '<li>Select <strong>Available</strong>. Try the same call. The result should be a simulated pickup only after you say yes.</li>' +
       '<li>Choose <strong>After hours</strong>. Start a company inquiry, then decline the draft. No callback should be promised.</li>' +
       '<li>Try <strong>Status offline</strong>. Without confirmation, Relay should leave you with an official source.</li>' +
-      '</ol><p>Choose <strong>Compare all four outcomes</strong> for instant transcripts. To skip a transfer, choose <strong>Draft a question instead</strong>. You can copy the question or save a note without the transcript.</p>' +
+      '</ol><p>Choose <strong>Compare all four outcomes</strong> for instant transcripts. Choose <strong>Just the official link</strong> to see where to go without a transfer or draft. Choose <strong>Draft a question instead</strong> for wording to use yourself. Use <strong>Save next steps</strong> for the office, official link and any question you approved. <strong>Save test note</strong> adds the simulation log. Neither includes the transcript.</p>' +
+      '<p>Type to interrupt Relay. If on-device dictation is available, select the microphone to dictate a reply. Review or edit it, then press Send. Clear the reply box to use suggestions.</p>' +
       '<p>Local practice uses fixed rules and an English voice on this device when available. The ElevenLabs button explains the private voice option.</p>'],
     sources: ['Official routing references',
-      '<p>These are public information sources. Only the destinations are real. Availability, handoffs and results are simulated.</p>' +
-      '<ul><li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.tap.url+'">Military OneSource · TAP</a><br>Starting a transition plan and finding an office.</li>' +
-      '<li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.army.url+'">U.S. Army · Career Skills Program</a><br>Individual internship inquiries and the Virtual Center.</li>' +
-      '<li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.employer.url+'">SkillBridge · Contacts</a><br>Member, new host and existing employer inquiries.</li>' +
+      '<p>Sources checked ' + D.references.reviewed + '. All transfers are simulated. External pages need an internet connection.</p>' +
+      '<ul><li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.tap.url+'">Military OneSource · TAP</a><br>' + D.topics.tap.hint + '</li>' +
+      '<li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.army.url+'">U.S. Army · Career Skills Program</a><br>' + D.topics.army.hint + '<details><summary>Show the CSP Virtual Center number</summary><p>' + D.references.cspPhone + '</p></details></li>' +
+      '<li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.employer.url+'">SkillBridge · Contacts</a><br>' + D.topics.service.hint + ' ' + D.topics.employer.hint + ' For a pending application, choose Check on the Status of an Existing Application.</li>' +
       '</ul><h3>Checking a Defense Industrial Base opportunity?</h3>' +
-      '<p>Open <a rel="noopener noreferrer" target="_blank" href="https://www.skillbridge.mil/locations">SkillBridge Locations</a>. Filter Mission by DIB and check the specific opportunity for a DIB shield. The company name alone cannot confirm designation.</p>' +
-      '<p><a rel="noopener noreferrer" target="_blank" href="https://www.skillbridge.mil/static/docs/SkillBridge_Website_Mil_Members_DIB_Notice_20260603.pdf">Read the official DIB notice (PDF)</a>.</p>' +
+      '<p>Open <a rel="noopener noreferrer" target="_blank" href="' + D.references.locations + '">SkillBridge Locations</a>. Filter Mission by DIB and check the specific opportunity for the DIB mission icon. The company name alone cannot confirm designation.</p>' +
+      '<p><a rel="noopener noreferrer" target="_blank" href="' + D.references.dibNotice + '">Read the official DIB notice (PDF)</a>.</p>' +
       '<p>Confirm your next step with a counselor. Relay cannot determine eligibility or access case files.</p>'],
     local: ['Try ElevenLabs voice',
       '<p>The sample uses on-device English speech when available. Otherwise, it plays as a timed transcript. No ElevenLabs account or credits are needed for practice.</p>' +
@@ -408,7 +509,8 @@
       '<p>The same desk conditions and simulated handoff run in both versions. Never paste API keys into the chat or this page.</p>'],
     voice: ['Start a private ElevenLabs call?',
       '<p>Live mode sends microphone audio, typed turns and simulated tool results to ElevenLabs. It can use account credits. Use fictional details only.</p>' +
-      '<p>Choose the staffing condition before you begin. Grant microphone permission only if you want to talk. The agent has a three-minute limit. No one is actually called.</p>' +
+      '<p>Typing cancels earlier permission. The microphone stays live while you edit. Send or clear your reply before confirming a transfer or draft.</p>' +
+      '<p>Choose the staffing condition before you begin. This mode requires microphone access even if you type. For text only, use local practice. Switching tabs or apps ends voice. Calls last at most three minutes. No one is actually called.</p>' +
       '<button class="dialog-btn" id="confirmLive">Start ElevenLabs session</button>'],
     dictation: ['Voice input',
       '<p>This browser doesn’t offer ready-to-use local English speech recognition here. To dictate on Windows, focus the reply box and press <strong>Windows + H</strong>. Your operating system may use its online speech service. Use fictional details only.</p>' +
@@ -417,18 +519,35 @@
   };
 
   function modal(which) {
+    endDictation();
     dialog.classList.remove('compareView');
     setText('dialogTitle', pages[which][0]);
     $('dialogText').innerHTML = pages[which][1];
     dialog.showModal();
-    if (which === 'voice') $('confirmLive').onclick = () => { dialog.close(); liveStart(); };
+    voiceConfirmation = null;
+    if (which === 'voice') {
+      const confirm = () => {
+        if (document.hidden || !dialog.open || voiceConfirmation !== confirm) return;
+        voiceConfirmation = null;
+        dialog.close();
+        liveStart();
+      };
+      voiceConfirmation = confirm;
+      $('confirmLive').onclick = confirm;
+    }
     if (which === 'dictation') $('toInput').onclick = () => { dialog.close(); $('caller').focus(); };
   }
-  $('close').onclick = () => dialog.close();
+  $('close').onclick = () => {
+    voiceConfirmation = null;
+    dialog.close();
+  };
   document.querySelectorAll('[data-show]').forEach(b => { b.onclick = () => modal(b.dataset.show); });
 
   $('compare').onclick = () => {
+    voiceConfirmation = null;
+    endDictation();
     if (session || connecting) return;
+    const openedAt = epoch;
     const explanation = {
       drop: 'The counselor steps away after the offer. Relay stops the transfer and asks before drafting a question.',
       open: 'The caller agrees and the counselor confirms pickup on a second check.',
@@ -445,12 +564,14 @@
       card.querySelector('strong').textContent = outcome;
       card.querySelector('small').textContent = explanation[mode];
       card.onclick = () => {
+        if (!dialog.open || document.hidden || openedAt !== epoch ||
+            grid.parentNode !== $('dialogText') || session || connecting) return;
         dialog.close();
         selected = mode;
         reset();
         running = true;
         finishSample();
-        $('lines').scrollIntoView({block:'nearest'});
+        if ($('handoff').hidden) $('lines').scrollIntoView({block:'nearest'});
       };
       grid.append(card);
     }
@@ -462,66 +583,179 @@
     dialog.showModal();
   };
 
-  $('copy').onclick = async () => {
-    const note = desk.get().note;
-    if (!note) return;
+  $('localDraft').onclick = () => {
+    if (session || connecting || ending || !desk.draftLocally()) return;
+    show();
+    setText('copied', 'Prepared on this device. Review the wording before you copy it.');
+    setText('help', 'Select New call to practice locally. Close this tab if the microphone indicator stays on.');
+    $('handoffTitle').focus({preventScroll:true});
+    $('handoff').scrollIntoView({block:'nearest'});
+  };
+
+  // Only the newest explicit copy action may change feedback or selection.
+  async function copyText(text, target, statusId, label, valid, reveal) {
+    const attempt = ++copyAttempt;
+    const current = () => attempt === copyAttempt && valid();
+    setText('copied', '');
+    if (activeDownload) setText(activeDownload.prefix + 'Status', activeDownload.hint);
     try {
-      await navigator.clipboard.writeText(note);
-      if (desk.get().note === note) setText('copied', 'Question copied.');
+      await navigator.clipboard.writeText(text);
+      if (current()) setText(statusId, label + ' copied.');
     } catch {
-      if (desk.get().note !== note) return;
-      const range = document.createRange();
-      range.selectNodeContents($('take'));
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-      setText('copied', 'Use your device’s Copy command to copy the highlighted question.');
+      if (!current()) return;
+      reveal?.();
+      let highlighted = false;
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(target);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        const normalize = value => value.replaceAll('\r\n', '\n');
+        highlighted = normalize(selection.toString()) === normalize(text);
+      } catch {
+        // Manual selection is still possible in restricted browsers.
+      }
+      const item = reveal ? 'text' : 'question';
+      const location = reveal ? 'below' : 'above';
+      setText(statusId, highlighted
+        ? 'Choose Copy on your device to copy the highlighted ' + item + '.'
+        : 'Automatic copy is unavailable. Select the ' + item + ' ' + location + ' and choose Copy.');
     }
+  }
+
+  $('copy').onclick = () => {
+    const source = desk, note = desk.get().note;
+    if (!note || $('copy').hidden) return;
+    return copyText(note, $('take'), 'copied', 'Question',
+      () => desk === source && !$('copy').hidden && desk.get().note === note);
+  };
+
+  // A pending availability check belongs to the same attempt as the recognizer.
+  // Retire the attempt before calling abort, which can synchronously fire events.
+  function endDictation(message = help) {
+    if (!mic) return;
+    const { recognition, timer } = mic;
+    mic = null;
+    clearTimeout(timer);
+    if (recognition) {
+      recognition.onresult = recognition.onerror = recognition.onend = null;
+      try { recognition.abort(); } catch {
+        message = 'Close this tab if the microphone indicator stays on.';
+      }
+    }
+    updatePracticeInput();
+    practiceStatus();
+    setText('help', message);
+  }
+
+  function updatePracticeInput() {
+    const label = mic ? 'Cancel dictation' : 'Use on-device dictation';
+    $('mic').title = label;
+    $('mic').setAttribute('aria-label', label);
+    $('mic').setAttribute('aria-pressed', String(Boolean(mic)));
+    $('mic').classList.toggle('active', Boolean(mic));
+    $('mic').innerHTML = icon(mic ? 'stop' : 'mic');
+    updateSuggestions();
+  }
+
+  function updateSuggestions() {
+    const reviewing = Boolean(mic || $('caller').value.trim());
+    for (const button of $('answers').children) button.disabled = reviewing;
+  }
+
+  const editHelp = 'Send your reply or clear it to use a suggested answer.';
+  $('caller').oninput = () => {
+    clearDownloads();
+    if (session && !ending) {
+      // Keep the edit on this device. Even clearing it cannot restore a yes.
+      editVersion++;
+      desk.revokeConsent();
+      setText('help', hasEdit() ? pendingHelp : 'Reply cleared. Confirm again to allow a transfer or draft.');
+      return;
+    }
+    if (channel !== 'Practice' || running) return;
+    cancelSpeech?.();
+    const hint = $('caller').value.trim() ? editHelp : help;
+    if (mic) return endDictation(hint);
+    updateSuggestions();
+    practiceStatus();
+    setText('help', hint);
   };
 
   $('mic').onclick = async () => {
-    if (mic) return mic.stop();
+    if (mic) return endDictation('Dictation canceled. Type a reply or try again.');
+    if ($('mic').disabled || document.hidden || dialog.open) return;
+    cancelSpeech?.();
+    practiceStatus();
+    if ($('caller').value.trim()) {
+      setText('help', 'Send or clear your reply before dictating.');
+      $('caller').focus();
+      return;
+    }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR || !('processLocally' in SR.prototype) || typeof SR.available !== 'function') {
       return modal('dictation');
     }
-    const turn = epoch;
+    const attempt = {};
+    mic = attempt;
+    updatePracticeInput();
+    status('Checking dictation');
+    setText('help', 'Checking for on-device dictation. Tap stop to cancel.');
+    function timeout(ms) {
+      clearTimeout(attempt.timer);
+      attempt.timer = setTimeout(() => {
+        if (mic === attempt) endDictation('Dictation timed out. Type a reply or try again.');
+      }, ms);
+    }
+    timeout(8000);
     try {
       const availability = await SR.available({ langs: ['en-US'], processLocally: true });
-      if (turn !== epoch || running || session || connecting || mic) return;
+      if (mic !== attempt) return;
+      if (document.hidden || dialog.open || $('caller').value.trim()) return endDictation();
       if (availability !== 'available') return modal('dictation');
-      cancelSpeech?.();
       const r = new SR();
-      mic = r;
       r.lang = 'en-US';
       r.processLocally = true;
-      r.continuous = false;
+      if (r.processLocally !== true) return modal('dictation');
+      r.continuous = r.interimResults = false;
       r.onresult = e => {
-        if (mic !== r) return;
-        $('caller').value = e.results[0][0].transcript;
-        setText('help', 'Check the wording, then send.');
+        if (mic !== attempt) return;
+        if (document.hidden || $('caller').value.trim()) return endDictation();
+        const results = Array.from(e.results || []);
+        if (!results.length || results.some(result => !result.isFinal)) return;
+        // Never reduce a partial correction to a leading “yes”.
+        const parts = results.map(result => result[0]?.transcript);
+        if (parts.some(part => typeof part !== 'string' || !part.trim())) {
+          return endDictation('Incomplete reply. Type it or try again.');
+        }
+        const text = parts.map(part => part.trim()).join(' ');
+        if (text.length > $('caller').maxLength) {
+          return endDictation('Try a shorter reply or type it instead.');
+        }
+        $('caller').value = text;
+        endDictation('Check the wording. Edit or send your reply, or clear it to use a suggestion.');
       };
       r.onerror = () => {
-        if (mic === r) setText('help', 'Could not dictate. Type your reply or use a suggested answer.');
+        if (mic === attempt) endDictation('Could not dictate. Type your reply or try again.');
       };
       r.onend = () => {
-        if (mic !== r) return;
-        mic = null;
-        $('mic').classList.remove('active');
-        show();
+        if (mic !== attempt) return;
+        attempt.recognition = null;
+        endDictation('No reply captured. Type a reply or try again.');
       };
-      r.start();
-      $('mic').classList.add('active');
+      attempt.recognition = r;
+      timeout(20000);
       status('Local dictation');
+      setText('help', 'Dictating on this device. Tap stop to cancel. Review your reply before sending.');
+      r.start();
     } catch {
-      if (turn !== epoch) return;
-      mic = null;
-      modal('dictation');
+      if (mic === attempt) modal('dictation');
     }
   };
 
   async function liveStart() {
-    if (!liveHost || session || connecting || running) return;
+    if (document.hidden || !liveHost || session || connecting || running) return;
     reset();
     connecting = true;
     channel = 'Live';
@@ -531,19 +765,39 @@
     $('lines').replaceChildren();
     show();
     status('Connecting');
-    setText('help', 'ElevenLabs uses the microphone. Use fictional details only.');
+    setText('help', liveHelp);
 
-    function finish(reason) {
+    function finish(reason, details = {}) {
       if (turn !== epoch || signal.aborted) return;
+      // Retire all callbacks now, even before a new conversation starts.
+      epoch++;
+      const pending = hasEdit();
+      excludedChanges = pending || Boolean(details.unconfirmed);
+      desk.endSession({ unconfirmed: excludedChanges });
+      $('caller').value = '';
       session = null;
       liveController = null;
       connecting = talking = ending = false;
       stopTimer();
       show();
       status(reason === 'error' ? 'Connection lost' : 'Live call ended');
-      setText('help', reason === 'error'
-        ? 'The session stopped unexpectedly. Close this tab if the microphone indicator stays on.'
-        : 'Live call ended. New call returns to local practice.');
+      const state = desk.get();
+      let recovery = 'Select New call to return to local practice.';
+      if (pending || details.unconfirmed) {
+        // A failed send can leave the text in the same field as a local edit.
+        // Delivery is unknown in that case, even though the input is visible.
+        const notice = details.unconfirmed ? 'Your last reply was not confirmed.' : 'Your edit was not sent.';
+        recovery = notice + (state.note ? ' The question shown uses the previous details.' :
+          ' Select New call to start over or open Sources.');
+      } else if (state.canDraftLocally) {
+        recovery = 'You can draft a question on this device using the last confirmed details. No reconnection is needed.';
+      } else if (state.note) {
+        recovery = 'Your question is still available to copy.';
+      }
+      const warning = reason === 'error'
+        ? 'Connection lost. Close this tab if the microphone indicator stays on. '
+        : hiddenEnd ? 'Voice ended because this tab was hidden. ' : 'Live call ended. ';
+      setText('help', warning + recovery);
     }
 
     try {
@@ -551,10 +805,24 @@
       if (turn !== epoch || signal.aborted) return;
       const call = await startLive({
         signal,
+        revokeConsent: desk.revokeConsent,
+        getEditVersion: () => editVersion,
+        echoKey: D.echoKey,
+        onRepeat: () => {
+          if (turn !== epoch || signal.aborted) return;
+          setText('help', hasEdit() ? pendingHelp : 'That matched a recent typed reply. Type it again or say it differently to confirm.');
+        },
         onLine: (who, text) => {
           if (turn !== epoch || signal.aborted) return;
           if (who === 'user') {
             desk.observe(text);
+            const state = desk.get();
+            const privacy = state.outcome === 'Declined' ? D.say.privateStop : D.say.privacy;
+            setText('help', D.pii(text) || state.state === 'restate' ?
+              privacy : hasEdit() ? pendingHelp : liveHelp);
+            // Apply spoken stops and corrections, but never bank spoken
+            // permission while the caller is composing another reply.
+            if (hasEdit()) desk.revokeConsent();
             show();
           }
           line(who, text);
@@ -571,6 +839,10 @@
         onEnd: finish,
         routeDesk: params => {
           if (turn !== epoch) return { status: 'blocked' };
+          if (hasEdit() && params.action !== 'decline') {
+            return { status: 'blocked', simulated: true, connected: false,
+              reply: 'No action taken. Wait for the caller to confirm the request before continuing.' };
+          }
           const result = desk.tool(params);
           show();
           return result;
@@ -581,56 +853,145 @@
       connecting = false;
       startTimer();
       show();
-    } catch {
+    } catch (error) {
       if (turn !== epoch || signal.aborted) return;
       connecting = false;
       liveController = null;
       session = null;
       reset();
-      setText('help', 'Could not start live voice. Check microphone access, your server and agent setup. Local practice is available.');
+      let guidance = 'Could not start live voice. Check microphone access, your server and agent setup.';
+      if (error?.code === 'SIGNING_BUSY') guidance = 'Another private session is starting. Wait for it to finish before trying again.';
+      if (error?.code === 'SIGNING_FAILED') guidance = 'Voice session unavailable. Check your connection, private agent and routing tool settings.';
+      if (error?.code === 'SIGNING_TIMEOUT') guidance = 'Private session setup timed out. Check your connection and try again.';
+      setText('help', guidance + ' Local practice is available.');
     }
   }
 
-  $('live').onclick = async () => {
-    if (connecting) {
-      const controller = liveController;
-      liveController = null;
-      connecting = false;
-      reset();
-      controller?.abort();
-      setText('help', 'Connection canceled. Dismiss any remaining microphone prompt.');
-      return;
-    }
-    if (session) return session.end().catch(() => {});
-    modal(liveHost ? 'voice' : 'local');
-  };
-
-  window.addEventListener('pagehide', () => {
-    epoch++;
-    liveController?.abort();
+  function cancelStartup() {
+    const controller = liveController;
     liveController = null;
-    session?.end().catch(() => {});
-    mic?.abort();
-    cancelSpeech?.();
-    stopTimer();
-  });
-  window.addEventListener('pageshow', event => {
-    if (!event.persisted) return;
-    session = null;
     connecting = false;
     reset();
+    controller?.abort();
+    setText('help', 'Connection canceled. Dismiss any remaining microphone prompt.');
+  }
+
+  $('live').onclick = async () => {
+    if (connecting) return cancelStartup();
+    if (session) return session.end().catch(() => {});
+    if (!document.hidden) modal(liveHost ? 'voice' : 'local');
+  };
+
+  // Mobile browsers can suspend a tab without ever sending pagehide. End
+  // voice now, while keeping confirmed steps available on an ordinary switch.
+  window.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    if (voiceConfirmation) {
+      voiceConfirmation = null;
+      if (dialog.open) dialog.close();
+    }
+    endDictation();
+    cancelSpeech?.();
+    if (running && !muted && localVoices().length) {
+      // Keep the transcript running. Do not resume audio in a new setting.
+      muted = true;
+      show();
+    }
+    if (connecting) return cancelStartup();
+    if (session && !ending) {
+      hiddenEnd = true;
+      setText('help', 'This tab was hidden. Ending voice. Close this tab if the microphone indicator stays on.');
+      session.end().catch(() => {});
+    }
   });
 
-  $('export').onclick = () => {
+  // Navigation is different from switching tabs. Retire the old desk and
+  // erase its transcript and unsent edits before a history snapshot is kept.
+  function leavePage() {
+    const controller = liveController;
+    const active = session;
+    const closing = ending;
+    voiceConfirmation = null;
+    liveController = session = null;
+    connecting = false;
+    // Block the session before closing UI. The SDK may still be shutting down
+    // when a restored page starts another practice call.
+    epoch++;
+    if (!active) controller?.abort();
+    else if (!closing) active.end().catch(() => {});
+    if (dialog.open) dialog.close();
+    reset();
+  }
+  window.addEventListener('pagehide', leavePage);
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) leavePage();
+  });
+
+  function changesExcluded() {
+    return hasEdit() || excludedChanges || Boolean(session?.hasUnconfirmedReply());
+  }
+
+  function reportFor(prefix) {
     const s = desk.get();
-    const report = review.practiceNote(s, channel, conditions[s.mode][0]);
-    const url = URL.createObjectURL(new Blob([report], { type: 'text/plain' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'Relay-test-' + Date.now() + '.txt';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return prefix === 'save' ? review.nextSteps(s, changesExcluded()) :
+      review.practiceNote(s, channel, conditions[s.mode][0], changesExcluded());
+  }
+
+  function isCurrentDownload(record) {
+    return activeDownload === record && record.source === desk && record.report === reportFor(record.prefix);
+  }
+
+  function download(prefix, filename) {
+    const report = reportFor(prefix);
+    if (!report) return;
+    clearDownloads();
+    // A click can silently fail in an embedded browser. Keep a user-initiated
+    // fallback for the same filtered report without reading the transcript.
+    const record = { prefix, report, source: desk };
+    activeDownload = record;
+    let url;
+    try {
+      const link = document.createElement('a');
+      if (!('download' in link)) throw Error('Download unavailable');
+      url = URL.createObjectURL(new Blob([report], { type: 'text/plain;charset=utf-8' }));
+      link.href = url;
+      link.download = filename + '-' + Date.now() + '.txt';
+      link.click();
+      record.hint = 'Download requested. If the file doesn’t appear, you can copy it here.';
+    } catch {
+      record.hint = 'Download unavailable. Use Copy or select the text manually.';
+      if (isCurrentDownload(record)) preview(prefix, report);
+    } finally {
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+    if (!isCurrentDownload(record)) return;
+    if (changesExcluded()) record.hint += ' Unsent or unconfirmed changes are excluded.';
+    setText(prefix + 'Status', record.hint);
+    $(prefix + 'Recovery').hidden = false;
+    $(prefix + 'Recovery').scrollIntoView({block:'nearest'});
+  }
+
+  for (const prefix of ['save', 'export']) {
+    const text = $(prefix + 'Text');
+    $(prefix + 'Preview').onclick = () => {
+      const record = activeDownload;
+      if (record?.prefix !== prefix || !isCurrentDownload(record)) return;
+      copyAttempt++;
+      setText(prefix + 'Status', record.hint);
+      preview(prefix, text.hidden ? record.report : '');
+    };
+    $(prefix + 'Copy').onclick = () => {
+      const record = activeDownload;
+      if (record?.prefix !== prefix || !isCurrentDownload(record)) return;
+      return copyText(record.report, text, prefix + 'Status', prefix === 'save' ? 'Next steps' : 'Test note',
+        () => isCurrentDownload(record), () => preview(prefix, record.report));
+    };
+  }
+
+  $('saveSteps').onclick = () => {
+    if (!$('saveSteps').hidden) download('save', 'Relay-next-steps');
   };
+  $('export').onclick = () => download('export', 'Relay-test');
 
   // A decorative activity indicator. No access to microphone samples.
   const canvas = $('wave'), ctx = canvas.getContext('2d');

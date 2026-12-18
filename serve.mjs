@@ -4,7 +4,22 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { request, verifiedAgentId } from './setup.mjs';
 
-export function relayServer({ port, html, bundle, sign }) {
+// Verification and signing share one deadline. Never move on to the next
+// request if cancellation happened while a file or response was loading.
+export async function signPrivateSession(signal, { api = request, load } = {}) {
+  signal.throwIfAborted();
+  async function get(endpoint) {
+    signal.throwIfAborted();
+    const result = await api(endpoint, 'GET', undefined, signal);
+    signal.throwIfAborted();
+    return result;
+  }
+  const id = await verifiedAgentId({ api: get, load });
+  const answer = await get('conversation/get-signed-url?agent_id=' + encodeURIComponent(id));
+  return answer.signed_url;
+}
+
+export function relayServer({ port, html, bundle, sign, signTimeoutMs = 20000 }) {
   const host = '127.0.0.1:' + port;
   const origin = 'http://' + host;
   let signing = false;
@@ -26,16 +41,40 @@ export function relayServer({ port, html, bundle, sign }) {
     if (req.method !== 'POST') return reply(405);
     if (req.headers.origin !== origin || req.headers['x-relay'] !== 'start' ||
         (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) return reply(403);
+    if (res.destroyed || res.writableEnded) return;
     if (signing) return reply(429);
     signing = true;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let disconnected = false;
+    function disconnect() {
+      disconnected = true;
+      controller.abort();
+    }
+    // A normal POST can finish reading before the response is ready.
+    res.once('close', disconnect);
+    const deadline = setTimeout(() => controller.abort(), signTimeoutMs);
+    let stopWaiting;
+    const stopped = new Promise(resolve => { stopWaiting = resolve; });
+    signal.addEventListener('abort', stopWaiting, { once: true });
     try {
-      const url = new URL(await sign());
+      const result = await Promise.race([sign(signal), stopped]);
+      signal.throwIfAborted();
+      if (res.destroyed || res.writableEnded) return;
+      const url = new URL(result);
       if (url.protocol !== 'wss:' || !url.hostname.endsWith('.elevenlabs.io') ||
           url.username || url.password || url.port || url.hash || !url.search) throw Error();
       return reply(200, JSON.stringify({ signedUrl: url.href }), 'application/json');
     } catch {
+      if (disconnected || res.destroyed || res.writableEnded) return;
+      if (signal.aborted) return reply(504, 'Private session setup timed out.');
       return reply(502, 'Could not start a private session. Check your account, key permissions and connection.');
-    } finally { signing = false; }
+    } finally {
+      clearTimeout(deadline);
+      signal.removeEventListener('abort', stopWaiting);
+      res.off('close', disconnect);
+      signing = false;
+    }
   });
 }
 
@@ -51,12 +90,7 @@ async function main() {
       minify: true, sourcemap: false
     })
   ]);
-  const sign = async () => {
-    const id = await verifiedAgentId();
-    const answer = await request('conversation/get-signed-url?agent_id=' + encodeURIComponent(id));
-    return answer.signed_url;
-  };
-  const server = relayServer({ port, html, bundle: client.outputFiles[0].contents, sign });
+  const server = relayServer({ port, html, bundle: client.outputFiles[0].contents, sign: signPrivateSession });
   server.on('error', err => { console.error('Could not open localhost:', err.code); process.exitCode = 1; });
   server.listen(port, '127.0.0.1', () => {
     console.log('Relay is local at http://127.0.0.1:' + port + '/  ·  Press Ctrl+C to stop.');

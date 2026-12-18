@@ -105,7 +105,6 @@
   #result.warn { color:#93512b }
   #tip { margin:6px 0 1px; font-size:14px; line-height:1.45; color:var(--quiet) }
   #next { padding:12px 0 0; display:inline-block; font-size:13px }
-  #take { border-left:3px solid var(--teal); margin:12px 0 4px; padding-left:12px; font-size:14px }
   .cards { display:grid; margin:9px 0 0 }
   .cards button { display:flex; justify-content:space-between; text-align:left; gap:15px; padding:11px 0; border-bottom:1px solid #e6ece8 }
   .cards button:last-child { border:0; padding-bottom:1px }
@@ -129,8 +128,24 @@
   dialog strong { color:#153e41 }
   .livealert { font-size:13px; color:#963e21 }
   .compareBtn { display:flex; width:100%; border-top:1px solid var(--line); margin-top:12px; padding:13px 0 0; justify-content:space-between }
-  #copy { margin-top:7px; display:flex }
-  #copied { margin-top:4px }
+  #handoff { margin:14px 0; padding:17px; border-radius:14px; border:1px solid #b9ded2; background:#f1faf6; scroll-margin-block:16px; overflow-wrap:anywhere }
+  #handoffTitle { margin:6px 0; font-size:19px; line-height:1.25; letter-spacing:-.35px }
+  #handoffTitle:focus-visible { outline:2px solid var(--teal); outline-offset:3px }
+  #take, #handoffStep { font-size:16px; line-height:1.5 }
+  #take { user-select:text; -webkit-user-select:text }
+  #onPage { color:#355956; font-size:14px; margin-top:10px; line-height:1.45 }
+  .handoffActions { display:flex; align-items:center; flex-wrap:wrap; gap:5px 16px; margin-top:14px }
+  #copy, #localDraft, #guidance, #saveSteps { display:inline-flex; align-items:center; justify-content:center; min-height:44px; font-size:14px; font-weight:650 }
+  #copy, #localDraft { background:var(--teal); color:white; padding:10px 16px; border-radius:10px }
+  #copy:hover, #localDraft:hover { background:#104d49 }
+  #saveSteps { gap:6px; color:var(--teal); border:1px solid #9ac9bd; border-radius:10px; padding:8px 6px }
+  #saveSteps svg { width:15px; height:15px }
+  #saveSteps:hover { background:#e1f3ec }
+  .recovery { display:flex; flex-wrap:wrap; gap:4px 18px; margin-top:4px; scroll-margin-block:12px }
+  .recovery button { min-height:44px; font-size:14px; font-weight:650; color:var(--teal); text-decoration:underline; text-underline-offset:3px }
+  .savedText { white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; margin-top:10px; font:inherit; font-size:15px }
+  #exportRecovery, #exportText { padding-bottom:env(safe-area-inset-bottom,0px) }
+  #copied:not(:empty), #saveStatus:not(:empty), #exportStatus:not(:empty) { margin-top:9px; font-size:14px; color:#164e48 }
   .compareView { width:min(700px,94%) }
   .compareGrid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px }
   .compareCard { display:grid; gap:7px; align-content:start; text-align:left; background:#f5f8f5; border:1px solid #d5e2db; border-radius:14px; padding:15px }
@@ -147,7 +162,6 @@
     dialog { padding:17px }
     .compareCard { padding:12px }
     .compareCard strong { font-size:16px }
-    form input { font-size:16px }
   }
   @media(min-width:1600px) {
   .wrap { max-width:1220px }
@@ -182,19 +196,28 @@
   .brand { font-size:22px }
   .right { gap:8px!important }
   .controls { gap:8px!important }
-  .primary,.secondary { font-size:13px; min-height:40px; padding:9px 12px }
-  .lines { max-height:230px }
+  .primary,.secondary { font-size:13px; padding:9px 12px }
+  .lines { max-height:min(230px,40vh) }
+  .chip, .primary, .secondary, .textlink, .navbutton, .deskModes button { min-height:44px }
+  #mic, #send, .iconbtn, dialog .close { width:44px; min-width:44px; height:44px; flex:none }
+  .bar, .bar > .flex { flex-wrap:wrap; gap:4px 12px }
+  .deskModes { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .deskModes button { overflow-wrap:anywhere; text-align:left; font-size:14px; padding:9px 7px }
+  form input { font-size:16px }
+  #handoff { padding:14px }
+  .handoffActions > * { flex:1 1 164px; min-width:0 }
+  .foot { padding-bottom:calc(28px + env(safe-area-inset-bottom,0px)) }
   .line { grid-template-columns:43px 1fr; gap:8px }
   .line p { font-size:14.5px }
-  .foot { align-items:baseline }
-  .deskModes button { font-size:14px; padding:11px }
+  .foot { align-items:baseline; flex-wrap:wrap }
   .panel { border-radius:17px }
   .mini,.micro { font-size:10px }
   .condition { min-height:auto }
-  .foot .small { max-width:70% }
+  .foot .small { max-width:100% }
   }
   @media(max-width:365px) {
   .stage .micro { font-size:9px }
+  .deskModes button { flex-direction:column; justify-content:center; text-align:center; font-size:13px }
   .navbutton { font-size:12px }
   .primary,.secondary { font-size:12px; padding:8px 10px }
   .brand { font-size:20px }
@@ -219,8 +242,28 @@
 <div class="transcript">
 <div class="bar flex split"><h2>Conversation</h2><div class="flex"><button id="skip" class="textlink" hidden>Skip to result</button><button id="reset" class="textlink"><span data-icon="reset"></span>New call</button></div></div>
 <div class="lines" tabindex="0" role="log" aria-live="polite" aria-label="Call transcript" id="lines"></div>
+<section id="handoff" aria-labelledby="handoffTitle" hidden>
+  <div class="mini" id="handoffOffice"></div>
+  <h3 id="handoffTitle" tabindex="-1"></h3>
+  <p id="take" hidden></p>
+  <p id="handoffStep" hidden></p>
+  <p class="small" id="onPage"></p>
+  <div class="handoffActions">
+    <button id="localDraft" type="button" hidden>Draft on device</button>
+    <button id="copy" type="button" hidden>Copy question</button>
+    <button id="saveSteps" type="button" hidden><span data-icon="save"></span>Save next steps</button>
+    <a id="guidance" target="_blank" rel="noopener noreferrer">Official guidance ↗</a>
+  </div>
+  <div class="small" id="copied" role="status"></div>
+  <div class="small" id="saveStatus" role="status"></div>
+  <div class="recovery" id="saveRecovery" hidden>
+    <button type="button" id="savePreview" aria-expanded="false" aria-controls="saveText">Show text</button>
+    <button type="button" id="saveCopy">Copy next steps</button>
+  </div>
+  <pre class="savedText" id="saveText" tabindex="0" hidden></pre>
+</section>
 <div class="options" id="answers"></div>
-<form id="say"><input spellcheck="false" type="text" id="caller" maxlength="380" autocomplete="off" aria-label="Your question or response" placeholder="Type your reply or use dictation">
+<form id="say"><input spellcheck="false" type="text" id="caller" enterkeyhint="send" maxlength="380" autocomplete="off" aria-label="Your question or response" placeholder="Type a reply">
 <button id="mic" type="button" aria-label="Voice input options" title="Use on-device dictation"><span data-icon="mic"></span></button><button id="send" type="submit" aria-label="Send to Relay"><span data-icon="send"></span></button></form>
 <p class="small" id="help" role="status">Use fictional details. No calls, bookings or messages leave the practice desk.</p>
 </div>
@@ -233,14 +276,19 @@
 <button id="compare" class="textlink compareBtn">Compare all four outcomes <span data-icon="right"></span></button>
 <div class="outside"><div class="mini">Routing log</div><div class="route" id="route">Waiting for a question</div>
 <p id="tip">Choose a caller below or type a question to begin.</p>
-<ul aria-label="Routing events" id="trace" class="trace"></ul><div id="result" role="status" hidden></div><p id="take" hidden></p>
-<button id="copy" class="textlink" hidden>Copy question</button><div class="small" id="copied" role="status"></div>
+<ul aria-label="Routing events" id="trace" class="trace"></ul><div id="result" role="status" hidden></div>
 <a id="next" hidden target="_blank" rel="noopener noreferrer">Open official guidance ↗</a></div>
 </section>
 <section class="panel pad"><h2>Try a different caller</h2><p>Starts a fresh practice call with the selected staffing condition.</p><div id="cards" class="cards"></div></section>
 </aside>
 </main>
 <div class="foot flex split"><p class="small">Independent prototype by Parker Mitchell. For practice only. No access to government systems or personal records.</p><button class="textlink" id="export">Save test note <span data-icon="save"></span></button></div>
+<div class="small" id="exportStatus" role="status"></div>
+<div class="recovery" id="exportRecovery" hidden>
+  <button type="button" id="exportPreview" aria-expanded="false" aria-controls="exportText">Show text</button>
+  <button type="button" id="exportCopy">Copy test note</button>
+</div>
+<pre class="savedText" id="exportText" tabindex="0" hidden></pre>
 </div>
 <dialog id="modal" aria-labelledby="dialogTitle"><div class="flex split"><h2 id="dialogTitle"></h2><button class="close" aria-label="Close" id="close">×</button></div><div id="dialogText"></div></dialog>
 <script>/*DESK*/</script>
