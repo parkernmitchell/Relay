@@ -25,9 +25,11 @@ I used Codex to build and refine Relay. The revised prompt keeps the caller’s 
 ## Try the local demo
 
 1. Download [index.html](index.html) using **Download raw file**, or download the repository ZIP and extract it. Open the file in a browser.
-2. Keep **Steps away** selected and click **Play sample call**. Follow the routing log as the counselor becomes unavailable.
-3. Switch to **Available** and run the same call. This time the simulated counselor picks up after the caller agrees.
-4. Try your own response. Select **An unlisted host**, confirm both steps, decline the transfer, then say yes. The refusal should stand.
+2. Click **Compare all four outcomes**. Select **Steps away** to see the transcript and draft. **Play sample call** walks through the same scenario one turn at a time.
+3. Choose **Available** in the comparison. This time the simulated counselor picks up after the caller agrees.
+4. Select **An unlisted host**, confirm both steps, then select **Draft a question instead**. The routing log should show a declined transfer and a prepared question. **Copy question** copies just the wording a caller could take to a counselor.
+
+The desk also supports general transition counseling, non-Army SkillBridge inquiries, prospective hosts and existing employer applications. **Sources** includes a TAP office finder and guidance for checking the DIB designation on a specific opportunity.
 
 The portable demo uses fixed routing rules and an English voice installed on the device when available. It runs without a login or an API key. The transcript also works without sound. [Set up a private ElevenLabs version](SETUP.md) to test a conversational model with a microphone.
 
@@ -74,6 +76,7 @@ I’d compare the share of callers who call again about the same issue within se
 | [app.js](app.js) · [screen.html](screen.html) | Display the call, local playback and routing log. |
 | [prompt.txt](prompt.txt) · [tool.json](tool.json) | Define the optional client-tool version of the agent. |
 | [setup.mjs](setup.mjs) · [serve.mjs](serve.mjs) · [live.js](live.js) | Configure a separate private agent and start signed browser sessions. |
-| [test.mjs](test.mjs) · [backend.test.mjs](backend.test.mjs) | Run 61 routing checks and 17 offline integration tests. |
+| [comparison.js](comparison.js) | Replay an identical request across four desks and export a note without caller input. |
+| [Automated checks](TESTING.md#reproduce-the-automated-checks) | Run 120 offline checks covering routing, session handling, the comparison and the portable controls. |
 
-**Independent prototype by Parker Mitchell.** Relay has no connection to government systems, phone lines or personal records. It cannot determine eligibility, send a message or schedule an appointment. Use fictional details only. Verify current guidance with [Army CSP](https://home.army.mil/imcom/index.php/customers/career-skills-program/soldier), [SkillBridge](https://www.skillbridge.mil/contacts) or [Military OneSource](https://www.militaryonesource.mil/benefits/transition-assistance-program/).
+**Independent prototype by Parker Mitchell.** Relay has no connection to government systems, phone lines or personal records. It cannot determine eligibility, send a message or schedule an appointment. Use fictional details only. Verify current guidance with [Army CSP](https://home.army.mil/imcom/customers/career-skills-program/soldier), [SkillBridge](https://www.skillbridge.mil/contacts) or [Military OneSource](https://www.militaryonesource.mil/benefits/transition-assistance-program/).

@@ -213,6 +213,8 @@ test('A bare yes after a spoken refusal cannot reopen the tool', () => {
 test('A draft request cannot authorize a transfer', () => {
   const d = call('open', tap, 'Yes, draft it.');
   assert.equal(d.get().state, 'offer');
+  assert.equal(d.get().note, '');
+  assert.equal(invoke(d, 'tap', 'note'), 'needs_confirmation');
   assert.equal(invoke(d, 'tap', 'transfer'), 'needs_confirmation');
 });
 
@@ -264,6 +266,214 @@ test('Losing the status service mid-call closes the offer without drafting', () 
   assert.equal(d.get().state, 'end');
   assert.equal(d.get().note, '');
   assert.equal(invoke(d, 'tap', 'note'), 'blocked');
+});
+
+test('A refusal without a clear request for a draft closes the offer', () => {
+  for (const line of ["Don't transfer me. Don't draft it either.", 'No, I meant something else.',
+    "Don't transfer me. Maybe draft a question instead.", "Don't draft it instead.",
+    'I do not consent.', 'I changed my mind.', 'I said no.', 'Please do not try to transfer me.']) {
+    const d = call('open', tap, line, 'yes');
+    assert.deepEqual(snapshot(d), ['tap', 'end', 'Declined'], line);
+    assert.equal(d.get().checked, false);
+    assert.equal(d.get().note, '');
+    assert.equal(invoke(d, 'tap', 'note'), 'blocked');
+    assert.equal(invoke(d, 'tap', 'transfer'), 'blocked');
+  }
+});
+
+test('Declining a transfer and asking for a draft honors both requests', () => {
+  for (const line of ["Don't transfer me. Just draft the question instead.", "Don't transfer me, draft it instead.",
+    'No, please write a question instead.', 'Could you draft a question instead?', 'Skip the transfer, just draft it.',
+    'Yes, draft it instead.', 'Please draft a question instead of transferring me.']) {
+    const d = call('open', scenarios[0].turns[0], 'Yes, both');
+    const response = d.reply(line);
+    assert.deepEqual(snapshot(d), ['army', 'end', 'Question ready'], line);
+    assert.equal(d.get().checked, false);
+    assert.equal(d.get().note, request);
+    assert.ok(response.includes(request));
+    assert.match(response, /skipped the transfer.*Nothing was sent/i);
+    assert.deepEqual(d.get().trace, [
+      'Destination matched', 'Desk available', 'Transfer declined', 'Question prepared locally'
+    ]);
+    d.reply('yes');
+    assert.equal(d.get().note, request);
+    assert.equal(invoke(d, 'army', 'transfer'), 'blocked');
+  }
+});
+
+test('The alternate chip drafts directly for the current office without attempting pickup', () => {
+  const d = call('drop', tap);
+  const chip = globalThis.RelayDesk.choices(d.get()).find(text => text === 'Draft a question instead');
+  assert.ok(chip);
+  d.reply(chip);
+  assert.equal(d.get().note, topics.tap.ask);
+  assert.deepEqual(d.get().trace.slice(2), ['Transfer declined', 'Question prepared locally']);
+});
+
+test('The live client can use one explicit alternative only for the note action', () => {
+  const d = create('open');
+  d.observe(scenarios[0].turns[0]);
+  d.observe('Yes, both');
+  assert.equal(invoke(d, 'army', 'check'), 'available');
+  d.observe("Don't transfer me. Just draft the question instead.");
+  assert.equal(d.get().checked, false);
+  assert.equal(d.get().note, '');
+  const result = d.tool({topic: 'army', action: 'note'});
+  assert.equal(result.status, 'drafted');
+  assert.equal(result.suggested_question, request);
+  d.observe('Yes');
+  assert.equal(invoke(d, 'army', 'check'), 'blocked');
+  assert.equal(invoke(d, 'army', 'transfer'), 'blocked');
+  assert.equal(invoke(d, 'army', 'note'), 'blocked');
+  assert.deepEqual(d.get().trace.slice(2), ['Transfer declined', 'Question prepared locally']);
+});
+
+test('A mistaken transfer invocation after a draft request stays blocked', () => {
+  const d = call('open', tap);
+  d.observe('Draft a question instead');
+  assert.equal(invoke(d, 'tap', 'transfer'), 'blocked');
+  assert.equal(invoke(d, 'tap', 'note'), 'needs_confirmation');
+  d.observe('Yes');
+  assert.equal(invoke(d, 'tap', 'check'), 'blocked');
+  assert.equal(invoke(d, 'tap', 'transfer'), 'blocked');
+  assert.equal(d.get().note, '');
+});
+
+test('An alternative containing personal details cannot trigger either action', () => {
+  for (const line of ["Don't transfer me. Draft it instead. My name is Sample Caller.",
+    'Draft a question instead for demo@example.invalid.']) {
+    const d = call('open', tap);
+    const response = d.reply(line);
+    assert.match(response, /personal/i);
+    assert.doesNotMatch(response + JSON.stringify(d.get()), /Sample Caller|demo@example/);
+    d.observe('yes');
+    assert.equal(invoke(d, 'tap', 'note'), 'blocked');
+    assert.equal(invoke(d, 'tap', 'transfer'), 'blocked');
+    assert.equal(d.get().note, '');
+  }
+});
+
+test('Retain a refusal but discard personal details from the same turn', () => {
+  const d = call('open', tap);
+  const response = d.reply("Don't transfer me. My name is Sample Caller.");
+  assert.match(response, /personal/i);
+  assert.doesNotMatch(JSON.stringify(d.get()) + response, /Sample Caller/);
+  d.observe('Yes');
+  assert.equal(invoke(d, 'tap', 'transfer'), 'blocked');
+  assert.equal(d.get().outcome, 'Declined');
+});
+
+test('A repeated live check cannot reopen a declined offer on a bare yes', () => {
+  const d = call('open', tap);
+  d.observe('No, thanks.');
+  assert.equal(invoke(d, 'tap', 'check'), 'blocked');
+  d.observe('Yes');
+  assert.equal(invoke(d, 'tap', 'transfer'), 'blocked');
+  d.observe('Please transfer me.');
+  assert.equal(invoke(d, 'tap', 'check'), 'available');
+  assert.equal(invoke(d, 'tap', 'transfer'), 'needs_confirmation');
+});
+
+test('A mismatched tool call consumes the prior answer', () => {
+  for (const [topic, action] of [['army', 'transfer'], ['tap', 'note'], ['tap', 'book']]) {
+    const d = call('open', tap);
+    d.observe('Yes');
+    assert.notEqual(invoke(d, topic, action), 'simulated_pickup');
+    assert.equal(invoke(d, 'tap', 'transfer'), 'needs_confirmation');
+    d.observe('Yes');
+    assert.equal(invoke(d, 'tap', 'transfer'), 'simulated_pickup');
+  }
+});
+
+test('A factual acknowledgement alone cannot authorize an action', () => {
+  for (const mode of ['open', 'away']) {
+    const d = call(mode, tap, 'Correct.', "That's right.", 'Please.');
+    assert.equal(d.get().state, mode === 'open' ? 'offer' : 'note');
+    assert.equal(d.get().note, '');
+  }
+});
+
+test('A live correction cancels the old route before the next tool call', () => {
+  const d = call('open', unlisted, 'Yes, both');
+  d.observe('Yes');
+  d.observe('Actually, I am in the Navy.');
+  d.observe('Yes');
+  assert.equal(invoke(d, 'army', 'transfer'), 'blocked');
+  assert.equal(invoke(d, 'service', 'check'), 'available');
+  assert.equal(invoke(d, 'service', 'transfer'), 'needs_confirmation');
+});
+
+test('A live host correction requires a new check and retains the timing issue', () => {
+  const d = call('away', scenarios[0].turns[0], 'Yes, both');
+  d.observe('My host is now listed.');
+  d.observe('Yes');
+  assert.equal(invoke(d, 'army', 'note'), 'blocked');
+  assert.equal(invoke(d, 'army', 'check'), 'unavailable');
+  d.observe('Yes');
+  assert.equal(invoke(d, 'army', 'note'), 'drafted');
+  assert.match(d.get().note, /outside the normal cycle/);
+  assert.doesNotMatch(d.get().note, /listed/);
+});
+
+test('A scheduling conflict after a failed transfer updates the question without retrying', () => {
+  const d = call('drop', unlisted, 'Yes, both', 'Yes');
+  const response = d.reply("My dates don't line up with the cohort.");
+  assert.match(response, /outside the normal cycle/);
+  assert.deepEqual(snapshot(d), ['army', 'note', 'Transfer stopped']);
+  d.reply('Yes');
+  assert.equal(d.get().note, request);
+  assert.equal(d.get().trace.filter(t => t === 'Caller agreed').length, 1);
+});
+
+test('A host correction from the soldier does not turn them into an employer', () => {
+  const d = call('away', scenarios[0].turns[0], 'Yes, both', 'My company is now listed.', 'Yes');
+  assert.deepEqual(snapshot(d), ['army', 'end', 'Question ready']);
+  assert.match(d.get().note, /outside the normal cycle/);
+  assert.doesNotMatch(d.get().note, /listed/);
+});
+
+test('Removing off-cycle timing neither declines drafting nor erases the host', () => {
+  for (const line of ["I don't need an off-cycle start.", 'No longer off cycle.', 'My dates now match the cohort.']) {
+    const d = call('away', scenarios[0].turns[0], 'Yes, both', line, 'Yes');
+    assert.match(d.get().note, /listed/, line);
+    assert.doesNotMatch(d.get().note, /cycle/, line);
+  }
+});
+
+test('A missing host listing is distinct from a missing prerequisite', () => {
+  const d = call('away', 'Army internship', 'Both done, but the host is missing from the list.', 'Yes');
+  assert.equal(d.get().topic, 'army');
+  assert.match(d.get().note, /listed/);
+});
+
+test('A negated completion is never a completed pair of prerequisites', () => {
+  const question = call('open', 'Army internship', 'How do I complete both steps?');
+  assert.notEqual(question.get().topic, 'army');
+  for (const line of ['I did not finish both steps.', 'I did not complete both.',
+    'I completed initial counseling but not the briefing.']) {
+    const d = call('open', 'Army internship', line);
+    assert.deepEqual(snapshot(d), ['tap', 'offer', ''], line);
+  }
+});
+
+test('Correcting completion in either direction preserves the original internship facts', () => {
+  const d = call('away', scenarios[0].turns[0], 'Yes, both', "Actually I haven't completed both.");
+  assert.equal(d.get().topic, 'tap');
+  assert.equal(d.get().note, '');
+  d.reply('Correction, I have completed both.');
+  assert.equal(d.get().topic, 'army');
+  assert.equal(d.get().note, '');
+  d.reply('Yes');
+  assert.equal(d.get().note, request);
+});
+
+test('Recognize stated IIC and PSB completion and distinguish a CSP briefing', () => {
+  const d = call('open', 'I am Army. I completed IIC and PSB. How do I get my CSP packet?');
+  assert.deepEqual(snapshot(d), ['army', 'offer', '']);
+  const partial = call('open', 'Army internship', 'I completed IIC and the CSP briefing.');
+  assert.equal(partial.get().state, 'briefing');
+  partial.reply('PSB is complete.');
+  assert.equal(partial.get().topic, 'army');
 });
 
 let failed=0;

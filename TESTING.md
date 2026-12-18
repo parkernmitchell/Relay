@@ -17,23 +17,32 @@ I tested the dashboard agent through its chat preview. The table records observe
 
 [View the final conversation screenshot](relay-conversation.jpg) · [Read the dashboard instructions](dashboard-prompt.txt)
 
+### When the caller changes the request
+
+In a separate private ElevenLabs chat preview, an Army caller gave both internship constraints, then said “Don't transfer me. Just draft the question instead.” The agent kept the host and timing details in its draft. A later “Yes” did not reopen the offer. This was a text test of the existing dashboard instructions before the rule was made explicit in the prompt files.
+
+The original local simulator mishandled a similar request. It could leave the transfer open and interpret a later yes as approval. The revised desk closes the transfer, records the refusal and accepts only the explicit request for a question. The automated tests also try a conflicting tool call and a repeated yes.
+
 ## Reproduce the automated checks
 
 Use Node.js 20 or newer in the repository root. These checks require no API key or dependency installation.
 
 ```sh
 node test.mjs
-node --test backend.test.mjs
+node --test backend.test.mjs live.test.mjs comparison.test.mjs ui.test.mjs
 node build.mjs --check
 ```
 
 | Scope | Result | What it establishes |
 | --- | ---: | --- |
-| Local desk | 61 passed | Five destinations, four staffing conditions, consent, changes of intent, refusals, input filtering examples and retained context. |
+| [Local desk](test.mjs) | 80 passed | Five destinations, four staffing conditions, corrections, consent, refusals, input filtering and retained context. |
 | Local integration | 17 passed | Mocked setup and retry behavior, configuration checks, signed-session handling and client-tool errors. |
+| [Voice client](live.test.mjs) | 12 passed | Mocked SDK startup, cancellation, late callbacks, repeated sends, shutdown and failure handling. |
+| [Comparison and notes](comparison.test.mjs) | 6 passed | Independent replays, completed outcomes and exclusion of arbitrary text from exports. |
+| [Portable controls](ui.test.mjs) | 5 passed | The bundled scripts run with a small DOM test double. Covers the comparison, stopping and skipping a sample, drafting, copying, export and reset. |
 | Portable build | HTML and transcript | The generated page and sample transcript match their source files. |
 
-The first suite replays the caller messages in the screenshot against the local desk. The second uses in-memory substitutes for the ElevenLabs API. Neither suite exercises a model, microphone or real transfer. The optional SDK connection requires an independent live test in a configured workspace.
+These 120 checks run offline. The build comparison runs separately. The checks cannot establish browser layout, live model performance, microphone behavior or real pickup rates. The optional SDK connection requires an independent live test in a configured workspace.
 
 ## Manual checks
 

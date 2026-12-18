@@ -128,6 +128,27 @@
   dialog a { overflow-wrap:anywhere }
   dialog strong { color:#153e41 }
   .livealert { font-size:13px; color:#963e21 }
+  .compareBtn { display:flex; width:100%; border-top:1px solid var(--line); margin-top:12px; padding:13px 0 0; justify-content:space-between }
+  #copy { margin-top:7px; display:flex }
+  #copied { margin-top:4px }
+  .compareView { width:min(700px,94%) }
+  .compareGrid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px }
+  .compareCard { display:grid; gap:7px; align-content:start; text-align:left; background:#f5f8f5; border:1px solid #d5e2db; border-radius:14px; padding:15px }
+  .compareCard .mini { display:flex; gap:7px; align-items:center }
+  .compareCard strong { font-size:17px }
+  .compareCard small { color:#405e63; font-size:13.5px; font-weight:400; line-height:1.45 }
+  .compareCard .textlink { display:flex; gap:4px; align-items:center; margin-top:auto }
+  .compareCard:hover { border-color:var(--teal); background:#e6f6ee }
+  .tick { flex:none }
+  dialog h2 { line-height:1.24 }
+  dialog .close { flex:none }
+  @media(max-width:540px) {
+    .compareGrid { grid-template-columns:1fr }
+    dialog { padding:17px }
+    .compareCard { padding:12px }
+    .compareCard strong { font-size:16px }
+    form input { font-size:16px }
+  }
   @media(min-width:1600px) {
   .wrap { max-width:1220px }
   .stage canvas { height:155px }
@@ -186,7 +207,7 @@
 <div class="flex"><button class="navbutton" data-show="sources">Sources</button><button class="navbutton" data-show="guide"><span data-icon="help"></span> Test guide</button></div>
 </nav></header>
 <div class="wrap">
-<div class="top flex split"><div><h1>Who can take the call?</h1><p>Try an off-cycle internship request. See what happens when the counselor steps away.</p></div><div class="mode flex"><i class="dot"></i><span id="mode">Local demo · Simulated transfers</span></div></div>
+<div class="top flex split"><div><h1>Who can take the call?</h1><p>Practice asking about an off-cycle internship. Leave with a question for your counselor.</p></div><div class="mode flex"><i class="dot"></i><span id="mode">Local demo · Simulated transfers</span></div></div>
 <main>
 <section class="panel" aria-label="Call simulator">
 <div class="stage">
@@ -196,7 +217,7 @@
 <p class="guideStub" id="stageNote">Listen to a simulated Army internship inquiry.</p>
 </div>
 <div class="transcript">
-<div class="bar flex split"><h2>Conversation</h2><button id="reset" class="textlink"><span data-icon="reset"></span>New call</button></div>
+<div class="bar flex split"><h2>Conversation</h2><div class="flex"><button id="skip" class="textlink" hidden>Skip to result</button><button id="reset" class="textlink"><span data-icon="reset"></span>New call</button></div></div>
 <div class="lines" tabindex="0" role="log" aria-live="polite" aria-label="Call transcript" id="lines"></div>
 <div class="options" id="answers"></div>
 <form id="say"><input spellcheck="false" type="text" id="caller" maxlength="380" autocomplete="off" aria-label="Your question or response" placeholder="Type your reply or use dictation">
@@ -209,16 +230,20 @@
 <div class="mini">Simulation controls</div><h2>Counselor availability</h2>
 <div id="conditions" class="deskModes" role="group" aria-label="Simulated staff availability"></div>
 <div id="condition" class="condition"></div>
+<button id="compare" class="textlink compareBtn">Compare all four outcomes <span data-icon="right"></span></button>
 <div class="outside"><div class="mini">Routing log</div><div class="route" id="route">Waiting for a question</div>
 <p id="tip">Choose a caller below or type a question to begin.</p>
-<ul aria-label="Routing events" id="trace" class="trace"></ul><div id="result" role="status" hidden></div><p id="take" hidden></p><a id="next" hidden target="_blank" rel="noopener noreferrer">Open official guidance ↗</a></div>
+<ul aria-label="Routing events" id="trace" class="trace"></ul><div id="result" role="status" hidden></div><p id="take" hidden></p>
+<button id="copy" class="textlink" hidden>Copy question</button><div class="small" id="copied" role="status"></div>
+<a id="next" hidden target="_blank" rel="noopener noreferrer">Open official guidance ↗</a></div>
 </section>
 <section class="panel pad"><h2>Try a different caller</h2><p>Starts a fresh practice call with the selected staffing condition.</p><div id="cards" class="cards"></div></section>
 </aside>
 </main>
 <div class="foot flex split"><p class="small">Independent prototype by Parker Mitchell. For practice only. No access to government systems or personal records.</p><button class="textlink" id="export">Save test note <span data-icon="save"></span></button></div>
 </div>
-<dialog id="modal"><div class="flex split"><h2 id="dialogTitle"></h2><button class="close" aria-label="Close" id="close">×</button></div><div id="dialogText"></div></dialog>
+<dialog id="modal" aria-labelledby="dialogTitle"><div class="flex split"><h2 id="dialogTitle"></h2><button class="close" aria-label="Close" id="close">×</button></div><div id="dialogText"></div></dialog>
 <script>/*DESK*/</script>
+<script>/*COMPARISON*/</script>
 <script>/*APP*/</script>
 </body></html>

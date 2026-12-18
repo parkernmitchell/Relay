@@ -6,7 +6,7 @@ Relay  /  Have you completed both initial counseling and the pre-separation brie
 
 Caller  /  Yes, I’ve done both.
 
-Relay  /  Ask the Army Career Skills Program Virtual Center for the individual internship packet and which approvals you need to start outside the normal cycle. A counselor is available in this demo. Would you like me to try a simulated transfer?
+Relay  /  Ask the Army Career Skills Program Virtual Center whether you need an individual internship packet and which approvals apply to a start outside the normal cycle. A counselor is available in this demo. Would you like me to try a simulated transfer?
 
 Caller  /  Yes, please.
 

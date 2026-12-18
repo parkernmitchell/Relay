@@ -3,6 +3,7 @@
 
   const $ = id => document.getElementById(id);
   const D = RelayDesk;
+  const review = RelayComparison;
   const icons = {
     play: 'M6 4v16l14-8Z',
     head: 'M3 15v-3a9 9 0 1 1 18 0v4m-18-3h4v7H5a2 2 0 0 1-2-2Zm18 0h-4v7h2a2 2 0 0 0 2-2Z',
@@ -44,6 +45,7 @@
   let epoch = 0, running = false, muted = false, playing = false;
   let timer = null, startTime = null, mic = null;
   let session = null, connecting = false, talking = false, channel = 'Practice';
+  let liveController = null, ending = false, sampleTurn = 0, awaitingReply = false;
 
   function startTimer() {
     if (timer || startTime) return;
@@ -150,7 +152,11 @@
       const button = document.createElement('button');
       button.className = 'chip';
       button.textContent = text;
-      button.onclick = () => text === 'New call' ? reset() : interact(text);
+      button.onclick = () => {
+        if (text === 'New call') reset();
+        else interact(text);
+        if (!button.isConnected) ($('answers').firstElementChild || $('caller')).focus({preventScroll:true});
+      };
       $('answers').append(button);
     }
   }
@@ -165,14 +171,14 @@
       : 'No transfer until the right desk is identified.';
     else if (s.state === 'offer') tip = 'Waiting for permission to try a transfer.';
     else if (s.state === 'note') tip = 'A question can be prepared without sharing contact details.';
-    else if (channel === 'Live') tip = topic.step;
+    else tip = topic.step;
     setText('tip', tip);
     $('tip').hidden = !tip;
     $('trace').replaceChildren();
     for (const event of s.trace) {
       const li = document.createElement('li');
       const tick = document.createElement('span');
-      const caution = /failed|No pickup|unavailable|declined/i.test(event);
+      const caution = /failed|No pickup|unavailable|declined|offline/i.test(event);
       tick.className = caution ? 'tick caution' : 'tick';
       tick.textContent = caution ? '–' : '✓';
       li.append(tick, document.createTextNode(event));
@@ -181,7 +187,8 @@
     $('result').hidden = !s.outcome;
     setText('result', s.outcome);
     $('result').className = /unavailable|stopped|attempted/.test(s.outcome) ? 'warn' : '';
-    $('take').hidden = !s.note;
+    if ($('take').textContent !== s.note) setText('copied', '');
+    $('copy').hidden = $('take').hidden = !s.note;
     setText('take', s.note);
     $('next').hidden = !topic;
     if (topic) $('next').href = topic.url;
@@ -191,24 +198,28 @@
   function show() {
     const s = desk.get();
     const inCall = !!session || connecting;
-    const locked = running || connecting || (channel === 'Live' && !session);
+    const finished = channel === 'Practice' && s.state === 'end';
+    const locked = running || connecting || ending || finished || (channel === 'Live' && !session);
     document.querySelectorAll('[data-condition]').forEach(el =>
       el.setAttribute('aria-pressed', String(el.dataset.condition === selected)));
     setText('condition', conditions[selected][1]);
     displayRoute(s);
     $('send').disabled = $('caller').disabled = locked;
+    $('caller').placeholder = finished ? 'Select New call to start again' : 'Type your reply or use dictation';
     $('mic').disabled = locked || inCall;
     $('play').disabled = inCall;
+    $('skip').hidden = !running;
+    $('compare').disabled = inCall;
     $('play').innerHTML = running ? icon('stop') + 'Stop sample' : icon('play') + 'Play sample call';
     $('play').classList.toggle('stop', running);
     const liveLabel = liveHost ? 'Start live voice' : 'ElevenLabs';
-    $('live').innerHTML = icon(session ? 'stop' : 'head') +
-      (session ? 'End live call' : connecting ? 'Connecting…' : liveLabel);
+    $('live').innerHTML = icon(inCall ? 'stop' : 'head') +
+      (ending ? 'Ending…' : connecting ? 'Cancel' : session ? 'End live call' : liveLabel);
     $('sound').innerHTML = icon(muted ? 'mute' : 'vol');
     $('sound').title = muted ? 'Turn on local speech' : 'Mute local speech';
     $('sound').setAttribute('aria-label', $('sound').title);
     $('sound').disabled = inCall;
-    $('live').disabled = connecting || running;
+    $('live').disabled = ending || running;
     $('reset').disabled = inCall;
     document.querySelectorAll('#cards button').forEach(b => { b.disabled = inCall || running; });
     setText('mode', (channel === 'Live' ? 'ElevenLabs' : 'Local demo') + ' · Simulated transfers');
@@ -224,7 +235,8 @@
   function reset() {
     if (session || connecting) return;
     epoch++;
-    running = false;
+    running = ending = awaitingReply = false;
+    sampleTurn = 0;
     stopTimer();
     startTime = null;
     channel = 'Practice';
@@ -244,14 +256,22 @@
   }
 
   async function interact(text) {
-    if (!text.trim() || running || connecting) return;
+    if (!text.trim() || running || connecting || ending) return;
     if (session) {
       if (D.pii(text)) return setText('help', 'Remove personal details before sending.');
       try { await session.send(text); }
       catch { setText('help', 'Could not send. End the call and check your connection.'); }
       return;
     }
-    if (desk.get().state === 'end') reset();
+    if (desk.get().state === 'end') {
+      setText('help', 'This call is complete. Select New call to start again.');
+      return;
+    }
+    if (mic) {
+      mic.abort();
+      mic = null;
+      $('mic').classList.remove('active');
+    }
     cancelSpeech?.();
     const turn = ++epoch;
     startTimer();
@@ -283,9 +303,12 @@
       if (turn !== epoch) return;
       status('Sample · Caller');
       line('user', input);
+      awaitingReply = true;
       await speak(input, true, true);
       if (turn !== epoch) return;
       const answer = desk.reply(input);
+      awaitingReply = false;
+      sampleTurn++;
       line('agent', answer);
       show();
       status('Sample · Relay');
@@ -298,6 +321,25 @@
   }
 
   $('play').onclick = sample;
+  // Finish only the remaining turns. A mid-call staffing change must not
+  // rewrite a previous answer or repeat the caller's consent.
+  function finishSample() {
+    if (!running) return;
+    epoch++;
+    cancelSpeech?.();
+    const inputs = D.scenarios[0].turns;
+    while (sampleTurn < inputs.length && desk.get().state !== 'end') {
+      const input = inputs[sampleTurn++];
+      if (!awaitingReply) line('user', input);
+      awaitingReply = false;
+      line('agent', desk.reply(input));
+    }
+    running = false;
+    stopTimer();
+    show();
+    $('lines').focus({preventScroll:true});
+  }
+  $('skip').onclick = finishSample;
   $('reset').onclick = reset;
   $('sound').onclick = () => {
     muted = !muted;
@@ -319,9 +361,10 @@
     button.innerHTML = icon(key) + label;
     button.onclick = () => {
       selected = key;
-      desk.setMode(key);
+      // Keep the condition in finished notes tied to the original result.
+      if (desk.get().state !== 'end') desk.setMode(key);
       show();
-      if (desk.get().state === 'end') setText('help', 'Start a new call to try that condition.');
+      if (desk.get().state === 'end') setText('help', 'The new condition applies to your next call.');
     };
     $('conditions').append(button);
   }
@@ -348,13 +391,17 @@
       '<li>Select <strong>Available</strong>. Try the same call. The result should be a simulated pickup only after you say yes.</li>' +
       '<li>Choose <strong>After hours</strong>. Start a company inquiry, then decline the draft. No callback should be promised.</li>' +
       '<li>Try <strong>Status offline</strong>. Without confirmation, Relay should leave you with an official source.</li>' +
-      '</ol><p>Local practice uses fixed rules and an English voice installed on this device. Without one, follow the transcript. The ElevenLabs button explains how to set up a private live call. Save a test note after each run to compare outcomes.</p>'],
+      '</ol><p>Choose <strong>Compare all four outcomes</strong> for instant transcripts. To skip a transfer, choose <strong>Draft a question instead</strong>. You can copy the question or save a note without the transcript.</p>' +
+      '<p>Local practice uses fixed rules and an English voice on this device when available. The ElevenLabs button explains the private voice option.</p>'],
     sources: ['Official routing references',
       '<p>These are public information sources. Only the destinations are real. Availability, handoffs and results are simulated.</p>' +
       '<ul><li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.tap.url+'">Military OneSource · TAP</a><br>Starting a transition plan and finding an office.</li>' +
       '<li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.army.url+'">U.S. Army · Career Skills Program</a><br>Individual internship inquiries and the Virtual Center.</li>' +
       '<li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.employer.url+'">SkillBridge · Contacts</a><br>Member, new host and existing employer inquiries.</li>' +
-      '</ul><p>Verify current instructions directly. Relay cannot determine eligibility or access case files.</p>'],
+      '</ul><h3>Checking a Defense Industrial Base opportunity?</h3>' +
+      '<p>Open <a rel="noopener noreferrer" target="_blank" href="https://www.skillbridge.mil/locations">SkillBridge Locations</a>. Filter Mission by DIB and check the specific opportunity for a DIB shield. The company name alone cannot confirm designation.</p>' +
+      '<p><a rel="noopener noreferrer" target="_blank" href="https://www.skillbridge.mil/static/docs/SkillBridge_Website_Mil_Members_DIB_Notice_20260603.pdf">Read the official DIB notice (PDF)</a>.</p>' +
+      '<p>Confirm your next step with a counselor. Relay cannot determine eligibility or access case files.</p>'],
     local: ['Try ElevenLabs voice',
       '<p>The sample uses on-device English speech when available. Otherwise, it plays as a timed transcript. No ElevenLabs account or credits are needed for practice.</p>' +
       '<h3>Private live version</h3><p>Follow the README to set up a private agent and open the local server. This button will then start a voice conversation with ElevenLabs.</p>' +
@@ -370,6 +417,7 @@
   };
 
   function modal(which) {
+    dialog.classList.remove('compareView');
     setText('dialogTitle', pages[which][0]);
     $('dialogText').innerHTML = pages[which][1];
     dialog.showModal();
@@ -378,6 +426,58 @@
   }
   $('close').onclick = () => dialog.close();
   document.querySelectorAll('[data-show]').forEach(b => { b.onclick = () => modal(b.dataset.show); });
+
+  $('compare').onclick = () => {
+    if (session || connecting) return;
+    const explanation = {
+      drop: 'The counselor steps away after the offer. Relay stops the transfer and asks before drafting a question.',
+      open: 'The caller agrees and the counselor confirms pickup on a second check.',
+      away: 'The desk is closed. Relay offers to draft a question without attempting a transfer.',
+      offline: 'Relay cannot verify staffing. The caller gets an official contact path.'
+    };
+    const grid = document.createElement('div');
+    grid.className = 'compareGrid';
+    for (const { mode, outcome } of review.compare(D)) {
+      const card = document.createElement('button');
+      card.className = 'compareCard';
+      card.innerHTML = '<span class="mini">' + icon(mode) + conditions[mode][0] + '</span>' +
+        '<strong></strong><small></small><span class="textlink">View sample ' + icon('right') + '</span>';
+      card.querySelector('strong').textContent = outcome;
+      card.querySelector('small').textContent = explanation[mode];
+      card.onclick = () => {
+        dialog.close();
+        selected = mode;
+        reset();
+        running = true;
+        finishSample();
+        $('lines').scrollIntoView({block:'nearest'});
+      };
+      grid.append(card);
+    }
+    dialog.classList.add('compareView');
+    setText('dialogTitle', 'One request, four outcomes');
+    const intro = document.createElement('p');
+    intro.textContent = 'An Army caller has an unlisted host and needs to start off cycle. Choose an outcome to replace the current call with its sample transcript.';
+    $('dialogText').replaceChildren(intro, grid);
+    dialog.showModal();
+  };
+
+  $('copy').onclick = async () => {
+    const note = desk.get().note;
+    if (!note) return;
+    try {
+      await navigator.clipboard.writeText(note);
+      if (desk.get().note === note) setText('copied', 'Question copied.');
+    } catch {
+      if (desk.get().note !== note) return;
+      const range = document.createRange();
+      range.selectNodeContents($('take'));
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      setText('copied', 'Use your device’s Copy command to copy the highlighted question.');
+    }
+  };
 
   $('mic').onclick = async () => {
     if (mic) return mic.stop();
@@ -425,34 +525,47 @@
     reset();
     connecting = true;
     channel = 'Live';
+    liveController = new AbortController();
+    const { signal } = liveController;
     const turn = epoch;
     $('lines').replaceChildren();
     show();
     status('Connecting');
     setText('help', 'ElevenLabs uses the microphone. Use fictional details only.');
 
-    function finish() {
-      if (turn !== epoch) return;
+    function finish(reason) {
+      if (turn !== epoch || signal.aborted) return;
       session = null;
-      connecting = talking = false;
+      liveController = null;
+      connecting = talking = ending = false;
       stopTimer();
       show();
-      status('Live call ended');
-      setText('help', 'Live call ended. New call returns to local practice.');
+      status(reason === 'error' ? 'Connection lost' : 'Live call ended');
+      setText('help', reason === 'error'
+        ? 'The session stopped unexpectedly. Close this tab if the microphone indicator stays on.'
+        : 'Live call ended. New call returns to local practice.');
     }
 
     try {
       const { startLive } = await import('/live.js');
-      if (turn !== epoch) return;
+      if (turn !== epoch || signal.aborted) return;
       const call = await startLive({
+        signal,
         onLine: (who, text) => {
-          if (turn !== epoch) return;
-          if (who === 'user') desk.observe(text);
+          if (turn !== epoch || signal.aborted) return;
+          if (who === 'user') {
+            desk.observe(text);
+            show();
+          }
           line(who, text);
         },
         onStatus: value => {
           if (turn !== epoch) return;
           talking = value === 'Speaking';
+          if (value === 'Ending') {
+            ending = true;
+            show();
+          }
           status(value);
         },
         onEnd: finish,
@@ -463,14 +576,15 @@
           return result;
         }
       });
-      if (turn !== epoch) return call.end();
+      if (turn !== epoch || signal.aborted || !connecting) return call.end();
       session = call;
       connecting = false;
       startTimer();
       show();
     } catch {
-      if (turn !== epoch) return;
+      if (turn !== epoch || signal.aborted) return;
       connecting = false;
+      liveController = null;
       session = null;
       reset();
       setText('help', 'Could not start live voice. Check microphone access, your server and agent setup. Local practice is available.');
@@ -478,12 +592,23 @@
   }
 
   $('live').onclick = async () => {
+    if (connecting) {
+      const controller = liveController;
+      liveController = null;
+      connecting = false;
+      reset();
+      controller?.abort();
+      setText('help', 'Connection canceled. Dismiss any remaining microphone prompt.');
+      return;
+    }
     if (session) return session.end().catch(() => {});
     modal(liveHost ? 'voice' : 'local');
   };
 
   window.addEventListener('pagehide', () => {
     epoch++;
+    liveController?.abort();
+    liveController = null;
     session?.end().catch(() => {});
     mic?.abort();
     cancelSpeech?.();
@@ -498,14 +623,7 @@
 
   $('export').onclick = () => {
     const s = desk.get();
-    const report = [
-      'RELAY   /   Private practice record', new Date().toISOString(),
-      'Channel: ' + channel, 'Simulated desk: ' + conditions[selected][0],
-      'Destination: ' + (D.topics[s.topic]?.office || 'Unresolved'),
-      'Outcome: ' + (s.outcome || 'Incomplete'), 'Events: ' + s.trace.join(' > '),
-      'Question: ' + (s.note || 'None'), 'No real transfer or appointment. No transcript included.',
-      '', 'What did the caller need?', '', 'What would you change before the next call?', ''
-    ].join('\r\n');
+    const report = review.practiceNote(s, channel, conditions[s.mode][0]);
     const url = URL.createObjectURL(new Blob([report], { type: 'text/plain' }));
     const link = document.createElement('a');
     link.href = url;

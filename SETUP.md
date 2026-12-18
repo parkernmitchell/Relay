@@ -20,7 +20,7 @@ To rebuild the portable page and transcript, run the following commands in the r
 node build.mjs
 node build.mjs --check
 node test.mjs
-node --test backend.test.mjs
+node --test backend.test.mjs live.test.mjs comparison.test.mjs ui.test.mjs
 ```
 
 ## ElevenLabs preview

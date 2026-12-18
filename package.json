@@ -6,7 +6,7 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
-    "test": "node test.mjs && node --test backend.test.mjs",
+    "test": "node test.mjs && node --test backend.test.mjs live.test.mjs comparison.test.mjs ui.test.mjs && node build.mjs --check",
     "build": "node build.mjs",
     "setup": "node setup.mjs",
     "start": "node serve.mjs"

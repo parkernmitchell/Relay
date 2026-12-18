@@ -5,15 +5,16 @@ import assert from 'node:assert/strict';
 import './desk.js';
 
 const file = name => new URL(name, import.meta.url);
-const [screen, app, desk] = await Promise.all(
-  ['screen.html', 'app.js', 'desk.js'].map(name => readFile(file(name), 'utf8'))
+const [screen, app, desk, comparison] = await Promise.all(
+  ['screen.html', 'app.js', 'desk.js', 'comparison.js'].map(name => readFile(file(name), 'utf8'))
 );
-for (const [name, source] of [['desk.js', desk], ['app.js', app]]) {
+for (const [name, source] of [['desk.js', desk], ['comparison.js', comparison], ['app.js', app]]) {
   assert(!source.toLowerCase().includes('</script'), 'Unexpected script terminator in ' + name);
   new Script(source, { filename: name });
 }
-const html = screen.replace('/*DESK*/', () => desk).replace('/*APP*/', () => app);
-assert(html.includes(desk) && html.includes(app), 'Missing script placeholder');
+const html = screen.replace('/*DESK*/', () => desk).replace('/*COMPARISON*/', () => comparison)
+  .replace('/*APP*/', () => app);
+assert([desk, comparison, app].every(source => html.includes(source)), 'Missing script placeholder');
 assert(!html.includes('ELEVENLABS_API_KEY'), 'Keep key handling on the server');
 
 // Derive the sample from the same state machine the caller sees.

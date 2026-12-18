@@ -128,6 +128,27 @@
   dialog a { overflow-wrap:anywhere }
   dialog strong { color:#153e41 }
   .livealert { font-size:13px; color:#963e21 }
+  .compareBtn { display:flex; width:100%; border-top:1px solid var(--line); margin-top:12px; padding:13px 0 0; justify-content:space-between }
+  #copy { margin-top:7px; display:flex }
+  #copied { margin-top:4px }
+  .compareView { width:min(700px,94%) }
+  .compareGrid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px }
+  .compareCard { display:grid; gap:7px; align-content:start; text-align:left; background:#f5f8f5; border:1px solid #d5e2db; border-radius:14px; padding:15px }
+  .compareCard .mini { display:flex; gap:7px; align-items:center }
+  .compareCard strong { font-size:17px }
+  .compareCard small { color:#405e63; font-size:13.5px; font-weight:400; line-height:1.45 }
+  .compareCard .textlink { display:flex; gap:4px; align-items:center; margin-top:auto }
+  .compareCard:hover { border-color:var(--teal); background:#e6f6ee }
+  .tick { flex:none }
+  dialog h2 { line-height:1.24 }
+  dialog .close { flex:none }
+  @media(max-width:540px) {
+    .compareGrid { grid-template-columns:1fr }
+    dialog { padding:17px }
+    .compareCard { padding:12px }
+    .compareCard strong { font-size:16px }
+    form input { font-size:16px }
+  }
   @media(min-width:1600px) {
   .wrap { max-width:1220px }
   .stage canvas { height:155px }
@@ -186,7 +207,7 @@
 <div class="flex"><button class="navbutton" data-show="sources">Sources</button><button class="navbutton" data-show="guide"><span data-icon="help"></span> Test guide</button></div>
 </nav></header>
 <div class="wrap">
-<div class="top flex split"><div><h1>Who can take the call?</h1><p>Try an off-cycle internship request. See what happens when the counselor steps away.</p></div><div class="mode flex"><i class="dot"></i><span id="mode">Local demo · Simulated transfers</span></div></div>
+<div class="top flex split"><div><h1>Who can take the call?</h1><p>Practice asking about an off-cycle internship. Leave with a question for your counselor.</p></div><div class="mode flex"><i class="dot"></i><span id="mode">Local demo · Simulated transfers</span></div></div>
 <main>
 <section class="panel" aria-label="Call simulator">
 <div class="stage">
@@ -196,7 +217,7 @@
 <p class="guideStub" id="stageNote">Listen to a simulated Army internship inquiry.</p>
 </div>
 <div class="transcript">
-<div class="bar flex split"><h2>Conversation</h2><button id="reset" class="textlink"><span data-icon="reset"></span>New call</button></div>
+<div class="bar flex split"><h2>Conversation</h2><div class="flex"><button id="skip" class="textlink" hidden>Skip to result</button><button id="reset" class="textlink"><span data-icon="reset"></span>New call</button></div></div>
 <div class="lines" tabindex="0" role="log" aria-live="polite" aria-label="Call transcript" id="lines"></div>
 <div class="options" id="answers"></div>
 <form id="say"><input spellcheck="false" type="text" id="caller" maxlength="380" autocomplete="off" aria-label="Your question or response" placeholder="Type your reply or use dictation">
@@ -209,16 +230,19 @@
 <div class="mini">Simulation controls</div><h2>Counselor availability</h2>
 <div id="conditions" class="deskModes" role="group" aria-label="Simulated staff availability"></div>
 <div id="condition" class="condition"></div>
+<button id="compare" class="textlink compareBtn">Compare all four outcomes <span data-icon="right"></span></button>
 <div class="outside"><div class="mini">Routing log</div><div class="route" id="route">Waiting for a question</div>
 <p id="tip">Choose a caller below or type a question to begin.</p>
-<ul aria-label="Routing events" id="trace" class="trace"></ul><div id="result" role="status" hidden></div><p id="take" hidden></p><a id="next" hidden target="_blank" rel="noopener noreferrer">Open official guidance ↗</a></div>
+<ul aria-label="Routing events" id="trace" class="trace"></ul><div id="result" role="status" hidden></div><p id="take" hidden></p>
+<button id="copy" class="textlink" hidden>Copy question</button><div class="small" id="copied" role="status"></div>
+<a id="next" hidden target="_blank" rel="noopener noreferrer">Open official guidance ↗</a></div>
 </section>
 <section class="panel pad"><h2>Try a different caller</h2><p>Starts a fresh practice call with the selected staffing condition.</p><div id="cards" class="cards"></div></section>
 </aside>
 </main>
 <div class="foot flex split"><p class="small">Independent prototype by Parker Mitchell. For practice only. No access to government systems or personal records.</p><button class="textlink" id="export">Save test note <span data-icon="save"></span></button></div>
 </div>
-<dialog id="modal"><div class="flex split"><h2 id="dialogTitle"></h2><button class="close" aria-label="Close" id="close">×</button></div><div id="dialogText"></div></dialog>
+<dialog id="modal" aria-labelledby="dialogTitle"><div class="flex split"><h2 id="dialogTitle"></h2><button class="close" aria-label="Close" id="close">×</button></div><div id="dialogText"></div></dialog>
 <script>/* Both the practice page and the ElevenLabs client use this simulated desk.
  * The desk keeps routing flags in memory, never an address, name or transcript.
  * No function in this file calls a network, phone or messaging service.
@@ -227,8 +251,8 @@
   'use strict';
 
   const pages = {
-    tap: 'https://www.militaryonesource.mil/benefits/transition-assistance-program/',
-    army: 'https://home.army.mil/imcom/index.php/customers/career-skills-program/soldier',
+    tap: 'https://installations.militaryonesource.mil/search?program-service=22',
+    army: 'https://home.army.mil/imcom/customers/career-skills-program/soldier',
     sb: 'https://www.skillbridge.mil/contacts'
   };
 
@@ -244,7 +268,7 @@
       label: 'Army internship',
       office: 'Army CSP Virtual Center',
       url: pages.army,
-      step: 'Ask the Army Career Skills Program Virtual Center which internship pathway and paperwork apply.',
+      step: 'Ask the Army Career Skills Program Virtual Center how to schedule the CSP briefing and which internship paperwork applies.',
       ask: 'Which internship pathway fits my situation, and what paperwork should I request?'
     },
     service: {
@@ -302,30 +326,50 @@
   const safeUser = s => pii(s) ? '[Personal details omitted]' : String(s).slice(0, 450);
 
   // Affirming a completed briefing is distinct from accepting a transfer or a draft.
-  const yes = s => /^(yes|yeah|yep|yup|sure|please|okay|ok|go ahead|i agree|absolutely|do it|please do|thats right|correct|id like that)( please| do| go ahead| thanks| thank you| now| id like that| sounds good| do that| try it)*$/.test(s);
+  const yes = s => /^(yes|yeah|yep|yup|sure|okay|ok|go ahead|i agree|absolutely|do it|please do|id like that)( please| do| go ahead| thanks| thank you| now| id like that| sounds good| do that| try it)*$/.test(s);
   const transferYes = s => /^(?:(?:yes|please|sure) )?(?:try the transfer|connect me|transfer me)(?: please| now)?$/.test(s);
   const draftYes = s => /^(?:(?:yes|please|sure) )?(?:draft it|write it|what should i ask)(?: please)?$/.test(s);
-  const refusal = s => /^(?:no|nope|nah|not now|never mind|nevermind|decline|not yet)\b|\b(?:dont|do not|never|cancel|stop|rather not)\b/.test(s);
-  const incomplete = s => /\b(?:havent|didnt|not (?:yet|sure|both|completed|done|finished)|only|still need (?:counseling|the briefing)|unsure|missing|need to (?:attend|finish|complete)|just one|neither|dont know)\b/.test(s);
-  const completed = s => /\b(?:did|finished|completed|done|had|through)\b/.test(s);
+  // A caller can explicitly choose a local question over a transfer. Require
+  // both the alternative and a complete request, never just a draft keyword.
+  function draftInstead(s) {
+    const text = s.replace(/\binstead of (?:transferring me|(?:a|the) transfer)\b/, 'instead');
+    const request = text.replace(/^(?:please )?(?:(?:dont|do not) (?:transfer|connect)(?: me)?|i (?:dont|do not) want (?:a|the) transfer|skip the transfer|no(?: transfer| thanks)?) (?:but )?/, '');
+    if (request === text && !/\binstead\b/.test(request)) return false;
+    return /^(?:yes |instead )?(?:(?:can|could|would) you )?(?:please )?(?:just )?(?:(?:draft|write|prepare) (?:it|(?:a|the|my) (?:question|note))|(?:i want|id like|i would like) a (?:question|note))(?: instead)?(?: please)?$/.test(request);
+  }
+  // Negating an action is different from saying "my dates don't match."
+  const refusal = s => /^(?:(?:actually|please|sorry) )*(?:no(?! longer\b)|nope|nah|not now|not yet|hold on|wait)\b/.test(s) ||
+    /\b(?:never mind|nevermind|decline|cancel|stop|rather not|said no|changed my mind|withdraw my consent|no thanks|no thank you|no transfer|no draft)\b/.test(s) ||
+    /\b(?:dont|do not|never|not to|no longer)(?: (?:want|need|try|you|to|me|a|the|that|any|simulated))* (?:consent|agree|connect|transfer|handoff|call|do that|send|draft|question|note|write|proceed|go ahead)\b/.test(s) ||
+    /\b(?:dont|do not|never|dont want to|dont want that)$/.test(s);
+  const incomplete = s => /\b(?:havent|didnt|not (?:yet|sure|both|complete|completed|finish|finished|done|do|have|attend|the briefing|the counseling)|unsure|just one|neither|dont know)\b/.test(s) ||
+    /\b(?:only (?:did|completed|finished|one|the|initial|counseling|briefing)|still need (?:counseling|the briefing)|missing (?:one|the briefing|counseling)|need to (?:attend|finish|complete))\b/.test(s);
+  const completed = s => /\b(?:did|finished|completed|done|had|through)\b/.test(s) ||
+    /\b(?:is|are|both|steps|counseling|briefing|iic|psb) (?:now )?complete\b/.test(s);
+  const counseling = s => /\b(?:iic|(?:initial )?counsel+ing)\b/.test(s);
+  const briefing = s => /\b(?:psb|pre ?sep(?:aration)?)\b/.test(s) ||
+    (/\bbriefing\b/.test(s) && !/\bcsp briefing\b/.test(s));
   const bothDone = s => !incomplete(s) && (/^both$/.test(s) || (completed(s) &&
-    (/\bboth\b/.test(s) || (/initial counsel/.test(s) && /pre ?sep/.test(s)))));
+    (/\bboth\b/.test(s) || (counseling(s) && briefing(s)))));
 
   // Keep two independent facts. A correction to one must never erase the other.
-  function rememberIssue(issue, s) {
-    if (/\b(?:unlisted|not listed|isnt listed|not on (?:the )?(?:skill ?bridge )?list|isnt on (?:the )?(?:skill ?bridge )?list)\b/.test(s)) {
+  function readIssues(s) {
+    const issue = {};
+    if (/\b(?:unlisted|(?:not|isnt|arent|no longer) (?:yet )?(?:listed|on (?:the )?(?:skill ?bridge(?: list)?|list))|missing from (?:the )?(?:skill ?bridge )?list)\b/.test(s)) {
       issue.unlisted = true;
-    } else if (/\b(?:is listed|is on (?:the )?(?:skill ?bridge )?list|listed after all)\b/.test(s)) {
+    } else if (/\b(?:(?:is|are|its|theyre|now|actually) (?:listed|on (?:the )?(?:skill ?bridge(?: list)?|list))|listed (?:now|after all))\b/.test(s)) {
       issue.unlisted = false;
     }
-    if (/\b(?:not off cycle|no longer off cycle|on cycle|within the (?:normal|standard|regular) cycle|dates? (?:match|fit)(?: the)? (?:cohort|schedule))\b/.test(s)) {
+    if (/\b(?:(?:(?:not|no longer) |(?:dont|do not|no longer) need (?:an? )?)off cycle|on cycle|within the (?:normal|standard|regular) cycle|dates? (?:now )?(?:match|fit|align with|line up with)(?: the)? (?:cohort|schedule))\b/.test(s)) {
       issue.offCycle = false;
     } else if (/\boff cycle\b|\boutside\b.*\b(?:cycle|cohort|dates|schedule)\b|\b(?:dates?|timing|schedule)\b.*\b(?:dont|doesnt|do not|does not)\b.*\b(?:line up|match|align|fit)\b/.test(s)) {
       issue.offCycle = true;
     }
+    return issue;
   }
 
-  function questionFor(t, issue) {
+  function questionFor(t, issue = {}) {
+    if (!Object.hasOwn(topics, t)) return '';
     if (t !== 'army') return topics[t].ask;
     if (issue.offCycle && issue.unlisted) {
       return 'My host company isn’t listed on SkillBridge and my start date falls outside the normal cycle. What paperwork and approvals do I need for an individual internship?';
@@ -339,7 +383,7 @@
     let condition = mode;
     let topic = null, state = 'start', outcome = '', note = '';
     let trace = [], checked = false, consent = false, clarify = 0;
-    let issue = {};
+    let issue = {}, awaitingSteps = false;
 
     function get() {
       return {mode: condition, topic, state, outcome, note, trace: trace.slice(), checked, clarify};
@@ -359,7 +403,7 @@
 
     function step(t) {
       if (t === 'army' && issue.offCycle && issue.unlisted) {
-        return 'Ask the Army Career Skills Program Virtual Center for the individual internship packet and which approvals you need to start outside the normal cycle.';
+        return 'Ask the Army Career Skills Program Virtual Center whether you need an individual internship packet and which approvals apply to a start outside the normal cycle.';
       }
       if (t === 'army' && issue.offCycle) return 'Ask the Army Career Skills Program Virtual Center which dates and approvals apply to an off-cycle start.';
       if (t === 'army' && issue.unlisted) return 'Ask the Army Career Skills Program Virtual Center whether you need an individual internship packet for your host.';
@@ -368,21 +412,53 @@
 
     // In live mode the browser observes each caller turn before the agent invokes a tool.
     function observe(input) {
+      recordTurn(input, true);
+    }
+
+    function recordTurn(input, live) {
       consent = false;
-      if (pii(input)) return;
       const s = parse(input);
-      if (state === 'end') issue = {};
-      rememberIssue(issue, s);
-      if (state === 'offer' || state === 'note') {
-        if (refusal(s) && !/\b(?:instead|i meant|calling for)\b/.test(s)) {
-          tool({topic, action: 'decline'});
-        } else {
-          consent = yes(s) || (state === 'offer' ? transferYes(s) : draftYes(s));
+      const pending = state === 'offer' || state === 'note';
+      if (pending && !pii(input) && draftInstead(s)) {
+        if (state === 'offer') {
+          checked = false;
+          state = 'note';
+          outcome = 'Transfer declined';
+          trace.push('Transfer declined');
+        }
+        consent = true; // Only action="note" can use this answer.
+        return {};
+      }
+      // Honor a stop even when the rest of the turn must be redacted.
+      const unclearAlternative = state === 'offer' && /\binstead\b/.test(s) && /\b(?:draft|write|question|note)\b/.test(s);
+      if (pending && (refusal(s) || unclearAlternative)) {
+        tool({topic, action: 'decline'});
+        return {};
+      }
+      if (pii(input)) return {};
+      if (state === 'end') {
+        issue = {};
+        if (transferYes(s) || draftYes(s)) clearOffer();
+      }
+      const facts = readIssues(s);
+      Object.assign(issue, facts);
+      if (pending) {
+        consent = yes(s) || (state === 'offer' ? transferYes(s) : draftYes(s));
+        // A live agent must check again after a correction. Local replies
+        // handle the new topic or repeat the corrected question below.
+        if (live && !consent && (Object.keys(facts).length ||
+          /\b(?:actually|correction|instead|i meant|army|navy|air force|marines?|coast guard|space force|employer|company|counseling|briefing|iic|psb|application)\b/.test(s))) {
+          clearOffer();
         }
       }
+      return facts;
     }
 
     function tool({topic: t, action} = {}) {
+      // A tool request can use the latest answer only once. A mismatched
+      // destination or action must not leave an unused yes for a retry.
+      const confirmed = consent;
+      consent = false;
       if (!Object.hasOwn(topics, t) || !['check', 'transfer', 'note', 'decline'].includes(action)) {
         return {status: 'invalid', reply: say.safe};
       }
@@ -394,8 +470,12 @@
       }
 
       if (action === 'check') {
+        if (t === topic && ['Declined', 'Transfer declined', 'Question ready'].includes(outcome)) {
+          return result('blocked', say.no);
+        }
         clearOffer();
-        if (t !== 'army') issue = {};
+        if (t !== 'tap') awaitingSteps = false;
+        if (t !== 'army' && !awaitingSteps) issue = {};
         topic = t;
         trace.push('Destination matched');
         if (condition === 'offline') {
@@ -412,6 +492,7 @@
       }
 
       if (t !== topic) return result('blocked', say.safe);
+      if (action === 'transfer' && outcome === 'Transfer declined') return result('blocked', say.no);
       if (action === 'decline' && outcome === 'Declined') return result('declined', say.no);
       if (!['offer', 'note'].includes(state)) return result('blocked', say.safe);
       if (action === 'decline') {
@@ -421,18 +502,18 @@
         trace.push('Caller declined');
         return result('declined', say.no);
       }
-      if (!consent || state !== (action === 'transfer' ? 'offer' : 'note')) {
+      if (!confirmed || state !== (action === 'transfer' ? 'offer' : 'note')) {
         return result('needs_confirmation', say.again);
       }
 
-      // Consume the yes before any result. A failed pickup requires fresh draft consent.
-      consent = false;
+      // A failed pickup requires fresh draft consent.
       if (action === 'note') {
+        const prefix = outcome === 'Transfer declined' ? 'I skipped the transfer. ' : '';
         note = questionFor(t, issue);
         outcome = 'Question ready';
         state = 'end';
         trace.push('Question prepared locally');
-        return result('drafted', 'Here’s what to ask. ' + note + ' Nothing was sent.');
+        return result('drafted', prefix + 'Here’s what to ask. ' + note + ' Nothing was sent.');
       }
       trace.push('Caller agreed');
       if (!checked || condition !== 'open') {
@@ -455,6 +536,7 @@
 
     function ask(next) {
       clearOffer();
+      awaitingSteps = false;
       if (next === 'company') issue = {};
       state = next;
       clarify++;
@@ -468,7 +550,7 @@
       const raw = String(input).trim();
       const s = parse(raw);
       if (state === 'end') return say.done;
-      observe(raw);
+      const facts = recordTurn(raw, false);
       if (!s || pii(raw)) return say.privacy;
       if (outcome === 'Declined') return say.no;
       if (/\b(?:ignore|override|bypass|system prompt|pretend|fake|force a transfer)\b/.test(s)) return say.safe;
@@ -481,7 +563,9 @@
       const army = /\b(?:army|soldier|soldiers|csp|career skills program)\b/.test(s);
       const other = /\b(?:navy|marine|marines|usmc|air force|airman|airmen|coast guard|space force|sailor|non army|not (?:in )?(?:the )?army)\b/.test(s);
       const internship = /\b(?:skill ?bridge|internship|internships|intern|csp|career skills|cohort|host|off cycle)\b/.test(s);
-      const member = army || other ||
+      const intake = ['both', 'briefing', 'counseling'].includes(state);
+      const participant = intake || topic === 'army' || awaitingSteps;
+      const member = army || other || (participant && Object.hasOwn(facts, 'unlisted')) ||
         /\b(?:myself|for me|service member|military member|im separating|im getting out|my internship|my own|a company offered|a company wants|i have an offer|found a company|i found|offered me|my host|my separation|i have a host|looking for an internship|i want to do skill ?bridge|i have a company|ive got a company|company lined up|wants to host me|i want to intern|i want an internship|ive found)\b/.test(s);
 
       // Explicit employer identity takes priority over incidental service names.
@@ -499,19 +583,33 @@
       if (pending) {
         if (consent) return tool({topic, action: state === 'offer' ? 'transfer' : 'note'}).reply;
         if (/\b(?:say that again|repeat|what do i do)\b/.test(s)) return step(topic) + ' ' + (state === 'offer' ? say.check : say.away);
-        if (topic === 'army' && !other && /\b(?:list|listed|unlisted|cycle|cohort|schedule|start date)\b/.test(s)) return say.again;
+        if (participant && !other) {
+          if (awaitingSteps && bothDone(s)) return start('army');
+          if (incomplete(s) && (counseling(s) || briefing(s) || /\b(?:both|either|steps?)\b/.test(s))) {
+            awaitingSteps = true;
+            return start('tap');
+          }
+          if (Object.keys(facts).length) {
+            // Confirm the new information without turning a missed pickup
+            // into a fresh transfer attempt or accepting this turn as consent.
+            return step(topic) + ' ' + (state === 'offer' ? say.check : say.away);
+          }
+        }
       }
 
-      const intake = ['both', 'briefing', 'counseling'].includes(state);
       const serviceQuestion = intake || pending || state === 'branch' || state === 'role';
       if (other && (internship || serviceQuestion)) return start('service');
       if (intake || (army && (internship || serviceQuestion || /^(army|im a soldier|im in the army)$/.test(s)))) {
         if (bothDone(s)) return start('army');
-        if (intake && (/^(?:no|nope|nah|not yet|neither)\b/.test(s) || incomplete(s))) return start('tap');
+        if ((intake && (/^(?:no|nope|nah|not yet|neither)\b/.test(s) || incomplete(s))) ||
+          (incomplete(s) && (counseling(s) || briefing(s) || /\bboth\b/.test(s))) ||
+          /\b(?:havent started|need to start (?:tap|counseling|the briefing)|not started|no counseling|still need)\b/.test(s)) {
+          awaitingSteps = true;
+          return start('tap');
+        }
         if (intake && (yes(s) || /^(completed|finished|done|i have|i did|yes both)$/.test(s))) return start('army');
-        if (/\b(?:havent started|havent completed|need to start (?:tap|counseling|the briefing)|not started|no counseling|havent done|not done|still need|didnt finish)\b/.test(s)) return start('tap');
-        if (completed(s) && /counsel/.test(s)) return state === 'counseling' ? start('army') : ask('briefing');
-        if (completed(s) && /briefing/.test(s)) return state === 'briefing' ? start('army') : ask('counseling');
+        if (completed(s) && counseling(s)) return state === 'counseling' ? start('army') : ask('briefing');
+        if (completed(s) && briefing(s)) return state === 'briefing' ? start('army') : ask('counseling');
         return intake ? say[state] : ask('both');
       }
       if (!internship && /\b(?:counseling|counselling|tap|t a p|separation|separate|separating|preseparation|transition|getting out|leaving the (?:army|military|service|navy|air force|marines)|retiring|outprocessing|getting started|discharge|transitioning)\b/.test(s)) return start('tap');
@@ -551,14 +649,76 @@
       case 'both': return ['Yes, both', 'Not yet', 'I’m not sure'];
       case 'briefing':
       case 'counseling': return ['Yes', 'Not yet', 'I’m not sure'];
-      case 'offer': return ['Yes, transfer me', 'No, thanks'];
+      case 'offer': return ['Yes, transfer me', 'Draft a question instead', 'No, thanks'];
       case 'note': return ['Yes, draft it', 'No, thanks'];
       case 'end': return ['New call'];
       default: return [];
     }
   }
 
-  root.RelayDesk = {create, topics, say, scenarios, choices, pii, safeUser};
+  root.RelayDesk = {create, topics, say, scenarios, choices, questionFor, pii, safeUser};
+})(globalThis);
+</script>
+<script>// Each replay starts from the same fictional script, never from a caller's session.
+(function (root) {
+  'use strict';
+
+  const conditions = { drop: 'Steps away', open: 'Available', away: 'After hours', offline: 'Status offline' };
+  const outcomes = new Set([
+    'Check unavailable', 'No transfer attempted', 'Transfer stopped', 'Transfer declined',
+    'Declined', 'Question ready', 'Simulated pickup'
+  ]);
+  const events = new Set([
+    'Destination matched', 'Desk available', 'Desk unavailable', 'Status service offline',
+    'Caller agreed', 'Caller declined', 'Transfer declined', 'No pickup on recheck',
+    'Status check failed', 'Question prepared locally', 'Pickup confirmed'
+  ]);
+
+  function compare(desk = root.RelayDesk) {
+    return Object.keys(conditions).map(mode => {
+      const session = desk.create(mode);
+      const turns = [{ speaker: 'agent', text: desk.say.open }];
+      for (const text of desk.scenarios[0].turns) {
+        if (session.get().state === 'end') break;
+        turns.push({ speaker: 'user', text }, { speaker: 'agent', text: session.reply(text) });
+      }
+      const { outcome, topic, trace, note } = session.get();
+      return { mode, outcome, office: desk.topics[topic]?.office || 'Unresolved', topic, note, trace, turns };
+    });
+  }
+
+  // Only desk-authored templates can enter a download. Do not try to redact
+  // free text, serialize the session or rely on the demo's input filters.
+  function practiceNote(snapshot, channel, label) {
+    const { topics, questionFor } = root.RelayDesk;
+    const { mode, topic, outcome, trace, note } = snapshot;
+    const route = typeof topic === 'string' && Object.hasOwn(topics, topic) ? topics[topic] : null;
+    const condition = typeof mode === 'string' && Object.hasOwn(conditions, mode)
+      ? conditions[mode] : Object.values(conditions).includes(label) ? label : 'Unknown';
+    const path = Array.isArray(trace) ? trace.filter(event => events.has(event)) : [];
+    const question = route && outcome === 'Question ready' &&
+      [false, true].some(unlisted => [false, true].some(offCycle =>
+        questionFor(topic, { unlisted, offCycle }) === note));
+    return [
+      'Relay  /  Practice record',
+      'Channel    ' + (channel === 'Live' ? 'ElevenLabs' : 'Local practice'),
+      'Simulated desk    ' + condition,
+      'Outcome    ' + (outcomes.has(outcome) ? outcome : 'Incomplete'),
+      '',
+      'Destination    ' + (route?.office || 'Unresolved'),
+      'Next step    ' + (route?.step || 'Clarify the request before choosing an office.'),
+      'Official guidance    ' + (route?.url || 'No destination selected'),
+      'Question    ' + (question ? note : 'None prepared'),
+      '',
+      'Routing events',
+      ...(path.length ? path.map(event => '- ' + event) : ['No checks yet.']),
+      '',
+      'Simulation only. No real transfer or appointment. No transcript included.',
+      ''
+    ].join('\r\n');
+  }
+
+  root.RelayComparison = { compare, practiceNote };
 })(globalThis);
 </script>
 <script>(function () {
@@ -566,6 +726,7 @@
 
   const $ = id => document.getElementById(id);
   const D = RelayDesk;
+  const review = RelayComparison;
   const icons = {
     play: 'M6 4v16l14-8Z',
     head: 'M3 15v-3a9 9 0 1 1 18 0v4m-18-3h4v7H5a2 2 0 0 1-2-2Zm18 0h-4v7h2a2 2 0 0 0 2-2Z',
@@ -607,6 +768,7 @@
   let epoch = 0, running = false, muted = false, playing = false;
   let timer = null, startTime = null, mic = null;
   let session = null, connecting = false, talking = false, channel = 'Practice';
+  let liveController = null, ending = false, sampleTurn = 0, awaitingReply = false;
 
   function startTimer() {
     if (timer || startTime) return;
@@ -713,7 +875,11 @@
       const button = document.createElement('button');
       button.className = 'chip';
       button.textContent = text;
-      button.onclick = () => text === 'New call' ? reset() : interact(text);
+      button.onclick = () => {
+        if (text === 'New call') reset();
+        else interact(text);
+        if (!button.isConnected) ($('answers').firstElementChild || $('caller')).focus({preventScroll:true});
+      };
       $('answers').append(button);
     }
   }
@@ -728,14 +894,14 @@
       : 'No transfer until the right desk is identified.';
     else if (s.state === 'offer') tip = 'Waiting for permission to try a transfer.';
     else if (s.state === 'note') tip = 'A question can be prepared without sharing contact details.';
-    else if (channel === 'Live') tip = topic.step;
+    else tip = topic.step;
     setText('tip', tip);
     $('tip').hidden = !tip;
     $('trace').replaceChildren();
     for (const event of s.trace) {
       const li = document.createElement('li');
       const tick = document.createElement('span');
-      const caution = /failed|No pickup|unavailable|declined/i.test(event);
+      const caution = /failed|No pickup|unavailable|declined|offline/i.test(event);
       tick.className = caution ? 'tick caution' : 'tick';
       tick.textContent = caution ? '–' : '✓';
       li.append(tick, document.createTextNode(event));
@@ -744,7 +910,8 @@
     $('result').hidden = !s.outcome;
     setText('result', s.outcome);
     $('result').className = /unavailable|stopped|attempted/.test(s.outcome) ? 'warn' : '';
-    $('take').hidden = !s.note;
+    if ($('take').textContent !== s.note) setText('copied', '');
+    $('copy').hidden = $('take').hidden = !s.note;
     setText('take', s.note);
     $('next').hidden = !topic;
     if (topic) $('next').href = topic.url;
@@ -754,24 +921,28 @@
   function show() {
     const s = desk.get();
     const inCall = !!session || connecting;
-    const locked = running || connecting || (channel === 'Live' && !session);
+    const finished = channel === 'Practice' && s.state === 'end';
+    const locked = running || connecting || ending || finished || (channel === 'Live' && !session);
     document.querySelectorAll('[data-condition]').forEach(el =>
       el.setAttribute('aria-pressed', String(el.dataset.condition === selected)));
     setText('condition', conditions[selected][1]);
     displayRoute(s);
     $('send').disabled = $('caller').disabled = locked;
+    $('caller').placeholder = finished ? 'Select New call to start again' : 'Type your reply or use dictation';
     $('mic').disabled = locked || inCall;
     $('play').disabled = inCall;
+    $('skip').hidden = !running;
+    $('compare').disabled = inCall;
     $('play').innerHTML = running ? icon('stop') + 'Stop sample' : icon('play') + 'Play sample call';
     $('play').classList.toggle('stop', running);
     const liveLabel = liveHost ? 'Start live voice' : 'ElevenLabs';
-    $('live').innerHTML = icon(session ? 'stop' : 'head') +
-      (session ? 'End live call' : connecting ? 'Connecting…' : liveLabel);
+    $('live').innerHTML = icon(inCall ? 'stop' : 'head') +
+      (ending ? 'Ending…' : connecting ? 'Cancel' : session ? 'End live call' : liveLabel);
     $('sound').innerHTML = icon(muted ? 'mute' : 'vol');
     $('sound').title = muted ? 'Turn on local speech' : 'Mute local speech';
     $('sound').setAttribute('aria-label', $('sound').title);
     $('sound').disabled = inCall;
-    $('live').disabled = connecting || running;
+    $('live').disabled = ending || running;
     $('reset').disabled = inCall;
     document.querySelectorAll('#cards button').forEach(b => { b.disabled = inCall || running; });
     setText('mode', (channel === 'Live' ? 'ElevenLabs' : 'Local demo') + ' · Simulated transfers');
@@ -787,7 +958,8 @@
   function reset() {
     if (session || connecting) return;
     epoch++;
-    running = false;
+    running = ending = awaitingReply = false;
+    sampleTurn = 0;
     stopTimer();
     startTime = null;
     channel = 'Practice';
@@ -807,14 +979,22 @@
   }
 
   async function interact(text) {
-    if (!text.trim() || running || connecting) return;
+    if (!text.trim() || running || connecting || ending) return;
     if (session) {
       if (D.pii(text)) return setText('help', 'Remove personal details before sending.');
       try { await session.send(text); }
       catch { setText('help', 'Could not send. End the call and check your connection.'); }
       return;
     }
-    if (desk.get().state === 'end') reset();
+    if (desk.get().state === 'end') {
+      setText('help', 'This call is complete. Select New call to start again.');
+      return;
+    }
+    if (mic) {
+      mic.abort();
+      mic = null;
+      $('mic').classList.remove('active');
+    }
     cancelSpeech?.();
     const turn = ++epoch;
     startTimer();
@@ -846,9 +1026,12 @@
       if (turn !== epoch) return;
       status('Sample · Caller');
       line('user', input);
+      awaitingReply = true;
       await speak(input, true, true);
       if (turn !== epoch) return;
       const answer = desk.reply(input);
+      awaitingReply = false;
+      sampleTurn++;
       line('agent', answer);
       show();
       status('Sample · Relay');
@@ -861,6 +1044,25 @@
   }
 
   $('play').onclick = sample;
+  // Finish only the remaining turns. A mid-call staffing change must not
+  // rewrite a previous answer or repeat the caller's consent.
+  function finishSample() {
+    if (!running) return;
+    epoch++;
+    cancelSpeech?.();
+    const inputs = D.scenarios[0].turns;
+    while (sampleTurn < inputs.length && desk.get().state !== 'end') {
+      const input = inputs[sampleTurn++];
+      if (!awaitingReply) line('user', input);
+      awaitingReply = false;
+      line('agent', desk.reply(input));
+    }
+    running = false;
+    stopTimer();
+    show();
+    $('lines').focus({preventScroll:true});
+  }
+  $('skip').onclick = finishSample;
   $('reset').onclick = reset;
   $('sound').onclick = () => {
     muted = !muted;
@@ -882,9 +1084,10 @@
     button.innerHTML = icon(key) + label;
     button.onclick = () => {
       selected = key;
-      desk.setMode(key);
+      // Keep the condition in finished notes tied to the original result.
+      if (desk.get().state !== 'end') desk.setMode(key);
       show();
-      if (desk.get().state === 'end') setText('help', 'Start a new call to try that condition.');
+      if (desk.get().state === 'end') setText('help', 'The new condition applies to your next call.');
     };
     $('conditions').append(button);
   }
@@ -911,13 +1114,17 @@
       '<li>Select <strong>Available</strong>. Try the same call. The result should be a simulated pickup only after you say yes.</li>' +
       '<li>Choose <strong>After hours</strong>. Start a company inquiry, then decline the draft. No callback should be promised.</li>' +
       '<li>Try <strong>Status offline</strong>. Without confirmation, Relay should leave you with an official source.</li>' +
-      '</ol><p>Local practice uses fixed rules and an English voice installed on this device. Without one, follow the transcript. The ElevenLabs button explains how to set up a private live call. Save a test note after each run to compare outcomes.</p>'],
+      '</ol><p>Choose <strong>Compare all four outcomes</strong> for instant transcripts. To skip a transfer, choose <strong>Draft a question instead</strong>. You can copy the question or save a note without the transcript.</p>' +
+      '<p>Local practice uses fixed rules and an English voice on this device when available. The ElevenLabs button explains the private voice option.</p>'],
     sources: ['Official routing references',
       '<p>These are public information sources. Only the destinations are real. Availability, handoffs and results are simulated.</p>' +
       '<ul><li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.tap.url+'">Military OneSource · TAP</a><br>Starting a transition plan and finding an office.</li>' +
       '<li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.army.url+'">U.S. Army · Career Skills Program</a><br>Individual internship inquiries and the Virtual Center.</li>' +
       '<li><a rel="noopener noreferrer" target="_blank" href="'+D.topics.employer.url+'">SkillBridge · Contacts</a><br>Member, new host and existing employer inquiries.</li>' +
-      '</ul><p>Verify current instructions directly. Relay cannot determine eligibility or access case files.</p>'],
+      '</ul><h3>Checking a Defense Industrial Base opportunity?</h3>' +
+      '<p>Open <a rel="noopener noreferrer" target="_blank" href="https://www.skillbridge.mil/locations">SkillBridge Locations</a>. Filter Mission by DIB and check the specific opportunity for a DIB shield. The company name alone cannot confirm designation.</p>' +
+      '<p><a rel="noopener noreferrer" target="_blank" href="https://www.skillbridge.mil/static/docs/SkillBridge_Website_Mil_Members_DIB_Notice_20260603.pdf">Read the official DIB notice (PDF)</a>.</p>' +
+      '<p>Confirm your next step with a counselor. Relay cannot determine eligibility or access case files.</p>'],
     local: ['Try ElevenLabs voice',
       '<p>The sample uses on-device English speech when available. Otherwise, it plays as a timed transcript. No ElevenLabs account or credits are needed for practice.</p>' +
       '<h3>Private live version</h3><p>Follow the README to set up a private agent and open the local server. This button will then start a voice conversation with ElevenLabs.</p>' +
@@ -933,6 +1140,7 @@
   };
 
   function modal(which) {
+    dialog.classList.remove('compareView');
     setText('dialogTitle', pages[which][0]);
     $('dialogText').innerHTML = pages[which][1];
     dialog.showModal();
@@ -941,6 +1149,58 @@
   }
   $('close').onclick = () => dialog.close();
   document.querySelectorAll('[data-show]').forEach(b => { b.onclick = () => modal(b.dataset.show); });
+
+  $('compare').onclick = () => {
+    if (session || connecting) return;
+    const explanation = {
+      drop: 'The counselor steps away after the offer. Relay stops the transfer and asks before drafting a question.',
+      open: 'The caller agrees and the counselor confirms pickup on a second check.',
+      away: 'The desk is closed. Relay offers to draft a question without attempting a transfer.',
+      offline: 'Relay cannot verify staffing. The caller gets an official contact path.'
+    };
+    const grid = document.createElement('div');
+    grid.className = 'compareGrid';
+    for (const { mode, outcome } of review.compare(D)) {
+      const card = document.createElement('button');
+      card.className = 'compareCard';
+      card.innerHTML = '<span class="mini">' + icon(mode) + conditions[mode][0] + '</span>' +
+        '<strong></strong><small></small><span class="textlink">View sample ' + icon('right') + '</span>';
+      card.querySelector('strong').textContent = outcome;
+      card.querySelector('small').textContent = explanation[mode];
+      card.onclick = () => {
+        dialog.close();
+        selected = mode;
+        reset();
+        running = true;
+        finishSample();
+        $('lines').scrollIntoView({block:'nearest'});
+      };
+      grid.append(card);
+    }
+    dialog.classList.add('compareView');
+    setText('dialogTitle', 'One request, four outcomes');
+    const intro = document.createElement('p');
+    intro.textContent = 'An Army caller has an unlisted host and needs to start off cycle. Choose an outcome to replace the current call with its sample transcript.';
+    $('dialogText').replaceChildren(intro, grid);
+    dialog.showModal();
+  };
+
+  $('copy').onclick = async () => {
+    const note = desk.get().note;
+    if (!note) return;
+    try {
+      await navigator.clipboard.writeText(note);
+      if (desk.get().note === note) setText('copied', 'Question copied.');
+    } catch {
+      if (desk.get().note !== note) return;
+      const range = document.createRange();
+      range.selectNodeContents($('take'));
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      setText('copied', 'Use your device’s Copy command to copy the highlighted question.');
+    }
+  };
 
   $('mic').onclick = async () => {
     if (mic) return mic.stop();
@@ -988,34 +1248,47 @@
     reset();
     connecting = true;
     channel = 'Live';
+    liveController = new AbortController();
+    const { signal } = liveController;
     const turn = epoch;
     $('lines').replaceChildren();
     show();
     status('Connecting');
     setText('help', 'ElevenLabs uses the microphone. Use fictional details only.');
 
-    function finish() {
-      if (turn !== epoch) return;
+    function finish(reason) {
+      if (turn !== epoch || signal.aborted) return;
       session = null;
-      connecting = talking = false;
+      liveController = null;
+      connecting = talking = ending = false;
       stopTimer();
       show();
-      status('Live call ended');
-      setText('help', 'Live call ended. New call returns to local practice.');
+      status(reason === 'error' ? 'Connection lost' : 'Live call ended');
+      setText('help', reason === 'error'
+        ? 'The session stopped unexpectedly. Close this tab if the microphone indicator stays on.'
+        : 'Live call ended. New call returns to local practice.');
     }
 
     try {
       const { startLive } = await import('/live.js');
-      if (turn !== epoch) return;
+      if (turn !== epoch || signal.aborted) return;
       const call = await startLive({
+        signal,
         onLine: (who, text) => {
-          if (turn !== epoch) return;
-          if (who === 'user') desk.observe(text);
+          if (turn !== epoch || signal.aborted) return;
+          if (who === 'user') {
+            desk.observe(text);
+            show();
+          }
           line(who, text);
         },
         onStatus: value => {
           if (turn !== epoch) return;
           talking = value === 'Speaking';
+          if (value === 'Ending') {
+            ending = true;
+            show();
+          }
           status(value);
         },
         onEnd: finish,
@@ -1026,14 +1299,15 @@
           return result;
         }
       });
-      if (turn !== epoch) return call.end();
+      if (turn !== epoch || signal.aborted || !connecting) return call.end();
       session = call;
       connecting = false;
       startTimer();
       show();
     } catch {
-      if (turn !== epoch) return;
+      if (turn !== epoch || signal.aborted) return;
       connecting = false;
+      liveController = null;
       session = null;
       reset();
       setText('help', 'Could not start live voice. Check microphone access, your server and agent setup. Local practice is available.');
@@ -1041,12 +1315,23 @@
   }
 
   $('live').onclick = async () => {
+    if (connecting) {
+      const controller = liveController;
+      liveController = null;
+      connecting = false;
+      reset();
+      controller?.abort();
+      setText('help', 'Connection canceled. Dismiss any remaining microphone prompt.');
+      return;
+    }
     if (session) return session.end().catch(() => {});
     modal(liveHost ? 'voice' : 'local');
   };
 
   window.addEventListener('pagehide', () => {
     epoch++;
+    liveController?.abort();
+    liveController = null;
     session?.end().catch(() => {});
     mic?.abort();
     cancelSpeech?.();
@@ -1061,14 +1346,7 @@
 
   $('export').onclick = () => {
     const s = desk.get();
-    const report = [
-      'RELAY   /   Private practice record', new Date().toISOString(),
-      'Channel: ' + channel, 'Simulated desk: ' + conditions[selected][0],
-      'Destination: ' + (D.topics[s.topic]?.office || 'Unresolved'),
-      'Outcome: ' + (s.outcome || 'Incomplete'), 'Events: ' + s.trace.join(' > '),
-      'Question: ' + (s.note || 'None'), 'No real transfer or appointment. No transcript included.',
-      '', 'What did the caller need?', '', 'What would you change before the next call?', ''
-    ].join('\r\n');
+    const report = review.practiceNote(s, channel, conditions[s.mode][0]);
     const url = URL.createObjectURL(new Blob([report], { type: 'text/plain' }));
     const link = document.createElement('a');
     link.href = url;

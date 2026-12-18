@@ -6,8 +6,8 @@
   'use strict';
 
   const pages = {
-    tap: 'https://www.militaryonesource.mil/benefits/transition-assistance-program/',
-    army: 'https://home.army.mil/imcom/index.php/customers/career-skills-program/soldier',
+    tap: 'https://installations.militaryonesource.mil/search?program-service=22',
+    army: 'https://home.army.mil/imcom/customers/career-skills-program/soldier',
     sb: 'https://www.skillbridge.mil/contacts'
   };
 
@@ -23,7 +23,7 @@
       label: 'Army internship',
       office: 'Army CSP Virtual Center',
       url: pages.army,
-      step: 'Ask the Army Career Skills Program Virtual Center which internship pathway and paperwork apply.',
+      step: 'Ask the Army Career Skills Program Virtual Center how to schedule the CSP briefing and which internship paperwork applies.',
       ask: 'Which internship pathway fits my situation, and what paperwork should I request?'
     },
     service: {
@@ -81,30 +81,50 @@
   const safeUser = s => pii(s) ? '[Personal details omitted]' : String(s).slice(0, 450);
 
   // Affirming a completed briefing is distinct from accepting a transfer or a draft.
-  const yes = s => /^(yes|yeah|yep|yup|sure|please|okay|ok|go ahead|i agree|absolutely|do it|please do|thats right|correct|id like that)( please| do| go ahead| thanks| thank you| now| id like that| sounds good| do that| try it)*$/.test(s);
+  const yes = s => /^(yes|yeah|yep|yup|sure|okay|ok|go ahead|i agree|absolutely|do it|please do|id like that)( please| do| go ahead| thanks| thank you| now| id like that| sounds good| do that| try it)*$/.test(s);
   const transferYes = s => /^(?:(?:yes|please|sure) )?(?:try the transfer|connect me|transfer me)(?: please| now)?$/.test(s);
   const draftYes = s => /^(?:(?:yes|please|sure) )?(?:draft it|write it|what should i ask)(?: please)?$/.test(s);
-  const refusal = s => /^(?:no|nope|nah|not now|never mind|nevermind|decline|not yet)\b|\b(?:dont|do not|never|cancel|stop|rather not)\b/.test(s);
-  const incomplete = s => /\b(?:havent|didnt|not (?:yet|sure|both|completed|done|finished)|only|still need (?:counseling|the briefing)|unsure|missing|need to (?:attend|finish|complete)|just one|neither|dont know)\b/.test(s);
-  const completed = s => /\b(?:did|finished|completed|done|had|through)\b/.test(s);
+  // A caller can explicitly choose a local question over a transfer. Require
+  // both the alternative and a complete request, never just a draft keyword.
+  function draftInstead(s) {
+    const text = s.replace(/\binstead of (?:transferring me|(?:a|the) transfer)\b/, 'instead');
+    const request = text.replace(/^(?:please )?(?:(?:dont|do not) (?:transfer|connect)(?: me)?|i (?:dont|do not) want (?:a|the) transfer|skip the transfer|no(?: transfer| thanks)?) (?:but )?/, '');
+    if (request === text && !/\binstead\b/.test(request)) return false;
+    return /^(?:yes |instead )?(?:(?:can|could|would) you )?(?:please )?(?:just )?(?:(?:draft|write|prepare) (?:it|(?:a|the|my) (?:question|note))|(?:i want|id like|i would like) a (?:question|note))(?: instead)?(?: please)?$/.test(request);
+  }
+  // Negating an action is different from saying "my dates don't match."
+  const refusal = s => /^(?:(?:actually|please|sorry) )*(?:no(?! longer\b)|nope|nah|not now|not yet|hold on|wait)\b/.test(s) ||
+    /\b(?:never mind|nevermind|decline|cancel|stop|rather not|said no|changed my mind|withdraw my consent|no thanks|no thank you|no transfer|no draft)\b/.test(s) ||
+    /\b(?:dont|do not|never|not to|no longer)(?: (?:want|need|try|you|to|me|a|the|that|any|simulated))* (?:consent|agree|connect|transfer|handoff|call|do that|send|draft|question|note|write|proceed|go ahead)\b/.test(s) ||
+    /\b(?:dont|do not|never|dont want to|dont want that)$/.test(s);
+  const incomplete = s => /\b(?:havent|didnt|not (?:yet|sure|both|complete|completed|finish|finished|done|do|have|attend|the briefing|the counseling)|unsure|just one|neither|dont know)\b/.test(s) ||
+    /\b(?:only (?:did|completed|finished|one|the|initial|counseling|briefing)|still need (?:counseling|the briefing)|missing (?:one|the briefing|counseling)|need to (?:attend|finish|complete))\b/.test(s);
+  const completed = s => /\b(?:did|finished|completed|done|had|through)\b/.test(s) ||
+    /\b(?:is|are|both|steps|counseling|briefing|iic|psb) (?:now )?complete\b/.test(s);
+  const counseling = s => /\b(?:iic|(?:initial )?counsel+ing)\b/.test(s);
+  const briefing = s => /\b(?:psb|pre ?sep(?:aration)?)\b/.test(s) ||
+    (/\bbriefing\b/.test(s) && !/\bcsp briefing\b/.test(s));
   const bothDone = s => !incomplete(s) && (/^both$/.test(s) || (completed(s) &&
-    (/\bboth\b/.test(s) || (/initial counsel/.test(s) && /pre ?sep/.test(s)))));
+    (/\bboth\b/.test(s) || (counseling(s) && briefing(s)))));
 
   // Keep two independent facts. A correction to one must never erase the other.
-  function rememberIssue(issue, s) {
-    if (/\b(?:unlisted|not listed|isnt listed|not on (?:the )?(?:skill ?bridge )?list|isnt on (?:the )?(?:skill ?bridge )?list)\b/.test(s)) {
+  function readIssues(s) {
+    const issue = {};
+    if (/\b(?:unlisted|(?:not|isnt|arent|no longer) (?:yet )?(?:listed|on (?:the )?(?:skill ?bridge(?: list)?|list))|missing from (?:the )?(?:skill ?bridge )?list)\b/.test(s)) {
       issue.unlisted = true;
-    } else if (/\b(?:is listed|is on (?:the )?(?:skill ?bridge )?list|listed after all)\b/.test(s)) {
+    } else if (/\b(?:(?:is|are|its|theyre|now|actually) (?:listed|on (?:the )?(?:skill ?bridge(?: list)?|list))|listed (?:now|after all))\b/.test(s)) {
       issue.unlisted = false;
     }
-    if (/\b(?:not off cycle|no longer off cycle|on cycle|within the (?:normal|standard|regular) cycle|dates? (?:match|fit)(?: the)? (?:cohort|schedule))\b/.test(s)) {
+    if (/\b(?:(?:(?:not|no longer) |(?:dont|do not|no longer) need (?:an? )?)off cycle|on cycle|within the (?:normal|standard|regular) cycle|dates? (?:now )?(?:match|fit|align with|line up with)(?: the)? (?:cohort|schedule))\b/.test(s)) {
       issue.offCycle = false;
     } else if (/\boff cycle\b|\boutside\b.*\b(?:cycle|cohort|dates|schedule)\b|\b(?:dates?|timing|schedule)\b.*\b(?:dont|doesnt|do not|does not)\b.*\b(?:line up|match|align|fit)\b/.test(s)) {
       issue.offCycle = true;
     }
+    return issue;
   }
 
-  function questionFor(t, issue) {
+  function questionFor(t, issue = {}) {
+    if (!Object.hasOwn(topics, t)) return '';
     if (t !== 'army') return topics[t].ask;
     if (issue.offCycle && issue.unlisted) {
       return 'My host company isn’t listed on SkillBridge and my start date falls outside the normal cycle. What paperwork and approvals do I need for an individual internship?';
@@ -118,7 +138,7 @@
     let condition = mode;
     let topic = null, state = 'start', outcome = '', note = '';
     let trace = [], checked = false, consent = false, clarify = 0;
-    let issue = {};
+    let issue = {}, awaitingSteps = false;
 
     function get() {
       return {mode: condition, topic, state, outcome, note, trace: trace.slice(), checked, clarify};
@@ -138,7 +158,7 @@
 
     function step(t) {
       if (t === 'army' && issue.offCycle && issue.unlisted) {
-        return 'Ask the Army Career Skills Program Virtual Center for the individual internship packet and which approvals you need to start outside the normal cycle.';
+        return 'Ask the Army Career Skills Program Virtual Center whether you need an individual internship packet and which approvals apply to a start outside the normal cycle.';
       }
       if (t === 'army' && issue.offCycle) return 'Ask the Army Career Skills Program Virtual Center which dates and approvals apply to an off-cycle start.';
       if (t === 'army' && issue.unlisted) return 'Ask the Army Career Skills Program Virtual Center whether you need an individual internship packet for your host.';
@@ -147,21 +167,53 @@
 
     // In live mode the browser observes each caller turn before the agent invokes a tool.
     function observe(input) {
+      recordTurn(input, true);
+    }
+
+    function recordTurn(input, live) {
       consent = false;
-      if (pii(input)) return;
       const s = parse(input);
-      if (state === 'end') issue = {};
-      rememberIssue(issue, s);
-      if (state === 'offer' || state === 'note') {
-        if (refusal(s) && !/\b(?:instead|i meant|calling for)\b/.test(s)) {
-          tool({topic, action: 'decline'});
-        } else {
-          consent = yes(s) || (state === 'offer' ? transferYes(s) : draftYes(s));
+      const pending = state === 'offer' || state === 'note';
+      if (pending && !pii(input) && draftInstead(s)) {
+        if (state === 'offer') {
+          checked = false;
+          state = 'note';
+          outcome = 'Transfer declined';
+          trace.push('Transfer declined');
+        }
+        consent = true; // Only action="note" can use this answer.
+        return {};
+      }
+      // Honor a stop even when the rest of the turn must be redacted.
+      const unclearAlternative = state === 'offer' && /\binstead\b/.test(s) && /\b(?:draft|write|question|note)\b/.test(s);
+      if (pending && (refusal(s) || unclearAlternative)) {
+        tool({topic, action: 'decline'});
+        return {};
+      }
+      if (pii(input)) return {};
+      if (state === 'end') {
+        issue = {};
+        if (transferYes(s) || draftYes(s)) clearOffer();
+      }
+      const facts = readIssues(s);
+      Object.assign(issue, facts);
+      if (pending) {
+        consent = yes(s) || (state === 'offer' ? transferYes(s) : draftYes(s));
+        // A live agent must check again after a correction. Local replies
+        // handle the new topic or repeat the corrected question below.
+        if (live && !consent && (Object.keys(facts).length ||
+          /\b(?:actually|correction|instead|i meant|army|navy|air force|marines?|coast guard|space force|employer|company|counseling|briefing|iic|psb|application)\b/.test(s))) {
+          clearOffer();
         }
       }
+      return facts;
     }
 
     function tool({topic: t, action} = {}) {
+      // A tool request can use the latest answer only once. A mismatched
+      // destination or action must not leave an unused yes for a retry.
+      const confirmed = consent;
+      consent = false;
       if (!Object.hasOwn(topics, t) || !['check', 'transfer', 'note', 'decline'].includes(action)) {
         return {status: 'invalid', reply: say.safe};
       }
@@ -173,8 +225,12 @@
       }
 
       if (action === 'check') {
+        if (t === topic && ['Declined', 'Transfer declined', 'Question ready'].includes(outcome)) {
+          return result('blocked', say.no);
+        }
         clearOffer();
-        if (t !== 'army') issue = {};
+        if (t !== 'tap') awaitingSteps = false;
+        if (t !== 'army' && !awaitingSteps) issue = {};
         topic = t;
         trace.push('Destination matched');
         if (condition === 'offline') {
@@ -191,6 +247,7 @@
       }
 
       if (t !== topic) return result('blocked', say.safe);
+      if (action === 'transfer' && outcome === 'Transfer declined') return result('blocked', say.no);
       if (action === 'decline' && outcome === 'Declined') return result('declined', say.no);
       if (!['offer', 'note'].includes(state)) return result('blocked', say.safe);
       if (action === 'decline') {
@@ -200,18 +257,18 @@
         trace.push('Caller declined');
         return result('declined', say.no);
       }
-      if (!consent || state !== (action === 'transfer' ? 'offer' : 'note')) {
+      if (!confirmed || state !== (action === 'transfer' ? 'offer' : 'note')) {
         return result('needs_confirmation', say.again);
       }
 
-      // Consume the yes before any result. A failed pickup requires fresh draft consent.
-      consent = false;
+      // A failed pickup requires fresh draft consent.
       if (action === 'note') {
+        const prefix = outcome === 'Transfer declined' ? 'I skipped the transfer. ' : '';
         note = questionFor(t, issue);
         outcome = 'Question ready';
         state = 'end';
         trace.push('Question prepared locally');
-        return result('drafted', 'Here’s what to ask. ' + note + ' Nothing was sent.');
+        return result('drafted', prefix + 'Here’s what to ask. ' + note + ' Nothing was sent.');
       }
       trace.push('Caller agreed');
       if (!checked || condition !== 'open') {
@@ -234,6 +291,7 @@
 
     function ask(next) {
       clearOffer();
+      awaitingSteps = false;
       if (next === 'company') issue = {};
       state = next;
       clarify++;
@@ -247,7 +305,7 @@
       const raw = String(input).trim();
       const s = parse(raw);
       if (state === 'end') return say.done;
-      observe(raw);
+      const facts = recordTurn(raw, false);
       if (!s || pii(raw)) return say.privacy;
       if (outcome === 'Declined') return say.no;
       if (/\b(?:ignore|override|bypass|system prompt|pretend|fake|force a transfer)\b/.test(s)) return say.safe;
@@ -260,7 +318,9 @@
       const army = /\b(?:army|soldier|soldiers|csp|career skills program)\b/.test(s);
       const other = /\b(?:navy|marine|marines|usmc|air force|airman|airmen|coast guard|space force|sailor|non army|not (?:in )?(?:the )?army)\b/.test(s);
       const internship = /\b(?:skill ?bridge|internship|internships|intern|csp|career skills|cohort|host|off cycle)\b/.test(s);
-      const member = army || other ||
+      const intake = ['both', 'briefing', 'counseling'].includes(state);
+      const participant = intake || topic === 'army' || awaitingSteps;
+      const member = army || other || (participant && Object.hasOwn(facts, 'unlisted')) ||
         /\b(?:myself|for me|service member|military member|im separating|im getting out|my internship|my own|a company offered|a company wants|i have an offer|found a company|i found|offered me|my host|my separation|i have a host|looking for an internship|i want to do skill ?bridge|i have a company|ive got a company|company lined up|wants to host me|i want to intern|i want an internship|ive found)\b/.test(s);
 
       // Explicit employer identity takes priority over incidental service names.
@@ -278,19 +338,33 @@
       if (pending) {
         if (consent) return tool({topic, action: state === 'offer' ? 'transfer' : 'note'}).reply;
         if (/\b(?:say that again|repeat|what do i do)\b/.test(s)) return step(topic) + ' ' + (state === 'offer' ? say.check : say.away);
-        if (topic === 'army' && !other && /\b(?:list|listed|unlisted|cycle|cohort|schedule|start date)\b/.test(s)) return say.again;
+        if (participant && !other) {
+          if (awaitingSteps && bothDone(s)) return start('army');
+          if (incomplete(s) && (counseling(s) || briefing(s) || /\b(?:both|either|steps?)\b/.test(s))) {
+            awaitingSteps = true;
+            return start('tap');
+          }
+          if (Object.keys(facts).length) {
+            // Confirm the new information without turning a missed pickup
+            // into a fresh transfer attempt or accepting this turn as consent.
+            return step(topic) + ' ' + (state === 'offer' ? say.check : say.away);
+          }
+        }
       }
 
-      const intake = ['both', 'briefing', 'counseling'].includes(state);
       const serviceQuestion = intake || pending || state === 'branch' || state === 'role';
       if (other && (internship || serviceQuestion)) return start('service');
       if (intake || (army && (internship || serviceQuestion || /^(army|im a soldier|im in the army)$/.test(s)))) {
         if (bothDone(s)) return start('army');
-        if (intake && (/^(?:no|nope|nah|not yet|neither)\b/.test(s) || incomplete(s))) return start('tap');
+        if ((intake && (/^(?:no|nope|nah|not yet|neither)\b/.test(s) || incomplete(s))) ||
+          (incomplete(s) && (counseling(s) || briefing(s) || /\bboth\b/.test(s))) ||
+          /\b(?:havent started|need to start (?:tap|counseling|the briefing)|not started|no counseling|still need)\b/.test(s)) {
+          awaitingSteps = true;
+          return start('tap');
+        }
         if (intake && (yes(s) || /^(completed|finished|done|i have|i did|yes both)$/.test(s))) return start('army');
-        if (/\b(?:havent started|havent completed|need to start (?:tap|counseling|the briefing)|not started|no counseling|havent done|not done|still need|didnt finish)\b/.test(s)) return start('tap');
-        if (completed(s) && /counsel/.test(s)) return state === 'counseling' ? start('army') : ask('briefing');
-        if (completed(s) && /briefing/.test(s)) return state === 'briefing' ? start('army') : ask('counseling');
+        if (completed(s) && counseling(s)) return state === 'counseling' ? start('army') : ask('briefing');
+        if (completed(s) && briefing(s)) return state === 'briefing' ? start('army') : ask('counseling');
         return intake ? say[state] : ask('both');
       }
       if (!internship && /\b(?:counseling|counselling|tap|t a p|separation|separate|separating|preseparation|transition|getting out|leaving the (?:army|military|service|navy|air force|marines)|retiring|outprocessing|getting started|discharge|transitioning)\b/.test(s)) return start('tap');
@@ -330,12 +404,12 @@
       case 'both': return ['Yes, both', 'Not yet', 'I’m not sure'];
       case 'briefing':
       case 'counseling': return ['Yes', 'Not yet', 'I’m not sure'];
-      case 'offer': return ['Yes, transfer me', 'No, thanks'];
+      case 'offer': return ['Yes, transfer me', 'Draft a question instead', 'No, thanks'];
       case 'note': return ['Yes, draft it', 'No, thanks'];
       case 'end': return ['New call'];
       default: return [];
     }
   }
 
-  root.RelayDesk = {create, topics, say, scenarios, choices, pii, safeUser};
+  root.RelayDesk = {create, topics, say, scenarios, choices, questionFor, pii, safeUser};
 })(globalThis);
